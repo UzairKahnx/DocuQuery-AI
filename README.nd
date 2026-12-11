@@ -1,3 +1,14 @@
+---
+title: HR SME RAG Assistant
+emoji: 📚
+colorFrom: blue
+colorTo: green
+sdk: gradio
+sdk_version: 6.32.0
+app_file: app.py
+pinned: false
+---
+
 # HR Policy RAG Assistant
 
 A Retrieval-Augmented Generation assistant that answers questions about HR
@@ -25,7 +36,8 @@ bundled files; the first run downloads the embedding model.)
 | **Retrieval** | `rag/retrieval.py` takes the top 4 chunks by cosine similarity. If no chunk reaches the `MIN_SIMILARITY` threshold (0.30), the assistant says it couldn't find the answer in the documents. |
 | **System prompt** | `rag/llm.py` instructs the LLM to use only the retrieved context, cite `file + page/row`, stay short (1-4 sentences), and say "I don't know" if the answer is absent. |
 | **Banned words** | `rag/safety.py` checks both the question and the generated answer against `banned_words.txt`; a match replaces the output with a polite refusal. The question is screened *before* any retrieval or LLM call. |
-| **Streamlit app** | `streamlit_app.py` provides upload, **Ingest** button, knowledge-base table, chat box and a retrieved-chunks panel with similarity scores. |
+| **Gradio app** | `gradio_app.py` provides upload, **Ingest** button, knowledge-base table, chat box and a retrieved-chunks panel. Launched by `app.py` on Hugging Face Spaces. |
+| **Streamlit app** | `streamlit_app.py` offers the same controls for Streamlit Cloud. |
 
 ## Run locally
 
@@ -34,6 +46,7 @@ python -m pip install -r requirements.txt
 python scripts/create_samples.py         # regenerate the sample files (optional)
 python -m streamlit run streamlit_app.py  # http://localhost:8501
 python -m streamlit run app.py            # same UI (compatibility entry point)
+python app.py                            # Gradio UI at http://localhost:7860
 ```
 
 The Streamlit UI renders immediately and indexes the bundled samples when you
@@ -44,7 +57,8 @@ and press **Ingest** to add them.
 ### LLM API key (not stored in the repo)
 
 The LLM call uses Groq by default; Gemini is also supported. Set one of these
-environment variables locally, and the matching **Secret** in Streamlit Cloud:
+environment variables locally, and the matching **Secret** in Streamlit Cloud
+or in a Hugging Face Space:
 
 | Variable | Streamlit Secret | Example model |
 | --- | --- | --- |
@@ -64,9 +78,29 @@ Example questions:
 - What is the penalty for paying below the minimum wage?
 - What is the password for the HR portal?  *(blocked by the banned-word check)*
 
+## Deploy to Hugging Face Spaces (Gradio)
+
+1. Create a free Space with the **Gradio** SDK.
+2. Upload `app.py`, `gradio_app.py`, `rag/`, `sample_documents/`,
+   `requirements.txt`, `banned_words.txt`, `screenshot.png` and this
+   `README.md`. The YAML front matter above sets `sdk: gradio` and
+   `app_file: app.py`.
+3. In **Space settings → Repository secrets**, add `GROQ_API_KEY` (or
+   `GEMINI_API_KEY`). Never paste a key into a file or the repository.
+4. The Space installs `requirements.txt` and runs `python app.py` on port 7860.
+   The bundled sample documents are indexed automatically on first visit.
+
+With `HF_TOKEN` and `GROQ_API_KEY` in your environment, you can automate this:
+
+```bash
+python scripts/deploy_space.py
+```
+
+The script creates the Space, uploads the code and stores the key as a Secret.
+
 ## Deploy to Streamlit Community Cloud
 
-`streamlit_app.py` is the only UI entry point and uses the `rag/` pipeline.
+`streamlit_app.py` is the Streamlit UI and uses the same `rag/` pipeline.
 
 1. Push this repository to GitHub and create a Streamlit Cloud app from it.
 2. In **App settings → Main file path**, set **`streamlit_app.py`**.
@@ -87,7 +121,8 @@ The live deployment URL is recorded in `link.txt`.
 
 ```
 RagModel/
-├── app.py                      # compatibility entry point (runs the same UI)
+├── app.py                      # dual entry point (Gradio / Streamlit)
+├── gradio_app.py               # Gradio UI for Hugging Face Spaces
 ├── streamlit_app.py            # Streamlit UI / cloud entry point
 ├── banned_words.txt            # screened against question and answer
 ├── requirements.txt
@@ -108,6 +143,7 @@ RagModel/
 ├── scripts/
 │   ├── create_samples.py       # regenerate DOCX / MD / TXT / CSV samples
 │   ├── smoke_test.py           # end-to-end local checks
+│   ├── deploy_space.py         # optional HF Space deployment helper
 │   ├── make_submission_zip.py  # build the LMS archive
 │   └── prepare_submission.py   # build the LMS-ready submission/ folder
 └── sample_documents/
