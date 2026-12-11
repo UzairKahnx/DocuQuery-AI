@@ -18,3 +18,13 @@ Streamlit Community Cloud deployment (current UI)
    python scripts/make_submission_zip.py
    python scripts/prepare_submission.py
 
+Hugging Face Space (Gradio deployment)
+--------------------------------------
+$env:HF_TOKEN = "<your Hugging Face write token>"
+$env:GROQ_API_KEY = "<your Groq API key>"
+python scripts/deploy_space.py
+
+The script creates a free Gradio Space, uploads the code and stores GROQ_API_KEY
+as a Space Secret. Replace the placeholder with the printed URL:
+https://huggingface.co/spaces/<YOUR_HF_USERNAME>/hr-sme-rag-assistant
+
