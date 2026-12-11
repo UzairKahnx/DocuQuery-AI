@@ -9,5 +9,6 @@ pypdf>=4.0
 python-docx>=1.1
 
 # UI and LLM client
+gradio>=5.0,<7
 groq>=0.9
 streamlit>=1.30  # Streamlit Cloud main file: streamlit_app.py
