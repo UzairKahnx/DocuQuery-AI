@@ -20,6 +20,8 @@ Streamlit Community Cloud deployment (current UI)
 
 Hugging Face Space (Gradio deployment)
 --------------------------------------
+Gradio source repository: https://github.com/UzairKahnx/hr-sme-rag-assistant-gradio.git
+
 $env:HF_TOKEN = "<your Hugging Face write token>"
 $env:GROQ_API_KEY = "<your Groq API key>"
 python scripts/deploy_space.py
