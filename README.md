@@ -9,9 +9,15 @@ app_file: app.py
 pinned: false
 ---
 
-# RAG Document Assistant
+# HR Policy RAG Assistant
 
-A document Q&A assistant that answers questions strictly from your uploaded files, with source citations.
+A Retrieval-Augmented Generation assistant that answers questions about HR
+policies for small and medium-sized enterprises using **only** the documents
+in its own knowledge base. The main source is the public
+[GIZ / Jordan Ministry of Labour HR Manual for SMEs (2019)](https://www.giz.de/)
+provided in `Book/`; small companion documents demonstrate the other file
+formats. No private or confidential data is used.
+
 
 🔗 [Live demo](<https://hr-sme-rag-assistant-bzajyiblyxrga5fmutkdn3.streamlit.app>)
 
@@ -31,42 +37,12 @@ flowchart LR
 ## Tech Stack
 Python · Sentence-Transformers · ChromaDB · Gradio · <LLM you used>
 
-## Installation
-```bash
-git clone https://github.com/<uzairkahnx>/<https://github.com/UzairKahnx/hr-sme-rag-assistant>.git
-cd <https://github.com/UzairKahnx/hr-sme-rag-assistant>
-pip install -r requirements.txt
-python app.py
-```
 
 ## Usage
 1. Upload one or more documents.
 2. Ask a question in the chat box.
 3. Read the answer and the source it came from.
 
-
-## Author
-Uzair Khan · [LinkedIn](<https://www.linkedin.com/in/uzair-khan-bb7622351/>)
-
-
-
-
-
-# HR Policy RAG Assistant
-
-A Retrieval-Augmented Generation assistant that answers questions about HR
-policies for small and medium-sized enterprises using **only** the documents
-in its own knowledge base. The main source is the public
-[GIZ / Jordan Ministry of Labour HR Manual for SMEs (2019)](https://www.giz.de/)
-provided in `Book/`; small companion documents demonstrate the other file
-formats. No private or confidential data is used.
-
-## Live demo
-
-**Streamlit Cloud:** https://hr-sme-rag-assistant-bzajyiblyxrga5fmutkdn3.streamlit.app/
-
-(On first use, press **Load sample documents** or ask a question to index the
-bundled files; the first run downloads the embedding model.)
 
 ## The pipeline
 
@@ -204,3 +180,8 @@ RagModel/
 - Embeddings and ChromaDB data are created under `data/` and are ignored by git.
 - All sample content is either public (the GIZ manual) or fictional (the
   companion files). Do not upload private documents to a public deployment.
+
+
+  ## Author
+Uzair Khan · [LinkedIn](<https://www.linkedin.com/in/uzair-khan-bb7622351/>)
+
