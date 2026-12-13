@@ -9,6 +9,49 @@ app_file: app.py
 pinned: false
 ---
 
+# RAG Document Assistant
+
+A document Q&A assistant that answers questions strictly from your uploaded files, with source citations.
+
+🔗 [Live demo](<https://hr-sme-rag-assistant-bzajyiblyxrga5fmutkdn3.streamlit.app>)
+
+## Features
+- Upload PDF, DOCX, TXT, and CSV files
+- Answers come only from your documents, with guardrails against made-up answers
+- Source citations for every answer
+- Gradio web interface, deployed on Hugging Face Spaces
+
+## How It Works
+
+```mermaid
+flowchart LR
+    A[Upload docs] --> B[Chunk + embed] --> C[(ChromaDB)] --> D[Retrieve] --> E[LLM answer + citations]
+```
+
+## Tech Stack
+Python · Sentence-Transformers · ChromaDB · Gradio · <LLM you used>
+
+## Installation
+```bash
+git clone https://github.com/<uzairkahnx>/<https://github.com/UzairKahnx/hr-sme-rag-assistant>.git
+cd <https://github.com/UzairKahnx/hr-sme-rag-assistant>
+pip install -r requirements.txt
+python app.py
+```
+
+## Usage
+1. Upload one or more documents.
+2. Ask a question in the chat box.
+3. Read the answer and the source it came from.
+
+
+## Author
+Uzair Khan · [LinkedIn](<https://www.linkedin.com/in/uzair-khan-bb7622351/>)
+
+
+
+
+
 # HR Policy RAG Assistant
 
 A Retrieval-Augmented Generation assistant that answers questions about HR
