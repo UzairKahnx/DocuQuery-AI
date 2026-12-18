@@ -160,14 +160,16 @@ def scroll_chat_to_bottom() -> None:
     Runs a few times with small delays so it works even when the chat re-renders
     after the script is injected.
     """
+    # Embedding the message count in the HTML makes the content change on every
+    # new message, which re-runs the script without relying on a `key` argument.
     st_html(
+        f"<!-- hr-scroll-{len(st.session_state.messages)} -->"
         """
         <script>
         (function () {
-            // This script lives in an iframe that is rendered *inside* the
-            // fixed-height chat container. Starting from the iframe element
-            // itself and walking up the parent document reliably reaches that
-            // container - unlike searching by a marker id in the parent doc.
+            // This script lives in an iframe rendered *inside* the fixed-height
+            // chat container. Starting from the iframe element and walking up
+            // the parent document reliably reaches the scrollable container.
             function scrollDown() {
                 var frame = window.frameElement;
                 if (!frame) return;
@@ -182,7 +184,6 @@ def scroll_chat_to_bottom() -> None:
                     }
                     node = node.parentElement;
                 }
-                // Fallback: scroll the last chat message into view.
                 var msgs = outer.document.querySelectorAll('[data-testid="stChatMessage"]');
                 if (msgs.length) {
                     msgs[msgs.length - 1].scrollIntoView({block: 'end'});
@@ -193,7 +194,6 @@ def scroll_chat_to_bottom() -> None:
         </script>
         """,
         height=0,
-        key=f"hr-chat-scroll-{len(st.session_state.messages)}",
     )
 
 
