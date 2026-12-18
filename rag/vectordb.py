@@ -19,7 +19,7 @@ def get_collection():
     client = chromadb.PersistentClient(path=str(CHROMA_DIR))
     return client.get_or_create_collection(
         name=COLLECTION_NAME,
-        metadata={"hnsw:space": "cosine", "description": "HR SME document chunks"},
+        metadata={"hnsw:space": "cosine", "description": "DocuQuery AI document chunks"},
     )
 
 

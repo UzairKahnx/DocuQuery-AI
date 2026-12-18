@@ -13,8 +13,8 @@ import urllib.request
 
 from .config import GEMINI_MODEL, GROQ_MODEL, LLM_PROVIDER
 
-SYSTEM_PROMPT = """You are the HR assistant for a small or medium-sized enterprise.
-Answer the question using ONLY the retrieved CONTEXT from the enterprise's own documents.
+SYSTEM_PROMPT = """You are DocuQuery AI, a document assistant.
+Answer the question using ONLY the retrieved CONTEXT from the uploaded document.
 Do not use any outside knowledge, general assumptions, or information you learned in training.
 
 Rules you must follow:

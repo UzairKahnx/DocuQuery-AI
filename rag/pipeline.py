@@ -48,17 +48,28 @@ def _local_upload_path(upload) -> Path:
     return destination
 
 
-def ingest_uploaded(uploads) -> tuple[str, list[list[str]]]:
-    """Ingest one or more uploaded files, skipping exact duplicates.
+def ingest_uploaded(
+    uploads, replace: bool = False
+) -> tuple[str, list[list[str]]]:
+    """Ingest one or more uploaded files.
 
     Accepts local file paths (Streamlit writes uploads to disk first). A file
     already stored at its destination is not copied onto itself.
+
+    When ``replace`` is True the existing knowledge base is cleared first, so
+    only the uploaded file(s) remain and the assistant no longer has access to
+    any previously indexed documents.
     """
     if not uploads:
         return "Please choose a PDF, DOCX, TXT/MD or CSV file first.", vectordb.knowledge_base_table()
 
+    if replace:
+        vectordb.clear_knowledge_base()
+
     uploads = uploads if isinstance(uploads, (list, tuple)) else [uploads]
     messages = []
+    if replace:
+        messages.append("Cleared the previous knowledge base.")
     for upload in uploads:
         try:
             path = _local_upload_path(upload)

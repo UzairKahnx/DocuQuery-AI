@@ -1,4 +1,4 @@
-"""Streamlit entry point for the HR SME RAG assistant.
+"""Streamlit entry point for DocuQuery AI.
 
 Set the Streamlit Cloud app's main file to ``streamlit_app.py``.
 
@@ -31,17 +31,17 @@ for _key in (
     except Exception:
         pass  # no secrets configured locally - offline mode will be used
 
-from rag import pipeline  # noqa: E402
+from rag import pipeline, vectordb  # noqa: E402
 from rag.config import UPLOAD_DIR  # noqa: E402
 
 KB_COLUMNS = ["Source file", "Type", "Pages / rows / sections", "Chunks"]
 RETRIEVED_COLUMNS = ["Source file", "Location", "Similarity", "Chunk text"]
 
 EXAMPLES = [
-    "How many days of annual leave does an employee get?",
-    "What is the maximum length of the probationary period?",
-    "How is overtime on a public holiday paid?",
-    "Where are the fire extinguishers and first-aid kits?",
+    "Summarise the key points of the document.",
+    "What are the main policies described in this file?",
+    "What benefits are mentioned in the document?",
+    "List the important rules and who they apply to.",
 ]
 
 # --- Theme-agnostic professional styling ------------------------------------
@@ -92,9 +92,9 @@ div[data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-user"]) {
 
 HEADER_HTML = """
 <div class="hr-header">
-  <h1>HR Policy Assistant</h1>
-  <p>Ask questions about HR policies for small and medium-sized enterprises.
-     Answers come only from the documents in the knowledge base and cite their source.</p>
+  <h1>DocuQuery AI</h1>
+  <p>Ask questions about any document you upload. Answers come only from the file
+     currently in the knowledge base and cite their source.</p>
 </div>
 """
 
@@ -165,32 +165,39 @@ def show_table(data: pd.DataFrame) -> None:
 
 
 def load_samples() -> None:
-    """Index the bundled sample documents (including the HR Manual)."""
+    """Index the bundled demo documents (including the HR Manual sample)."""
     with st.spinner(
-        "Indexing the bundled HR Manual and sample documents - the first run "
-        "downloads the embedding model and can take a few minutes..."
+        "Indexing the bundled sample documents - the first run downloads the "
+        "embedding model and can take a few minutes..."
     ):
+        vectordb.clear_knowledge_base()
         table, status = pipeline.bootstrap_status()
     st.session_state.kb_table = table
     st.session_state.kb_status = clean_status(status)
     st.session_state.bootstrapped = True
+    st.session_state.messages = []
+    st.session_state.retrieved = []
+    st.session_state.pop("chat_status", None)
 
 
 def ingest_uploads(uploads) -> None:
-    """Save the selected files to disk and add them to the RAG index."""
+    """Replace the knowledge base with only the uploaded file(s)."""
     paths = []
     for upload in uploads:
         safe_name = Path(upload.name).name
         destination = UPLOAD_DIR / safe_name
         destination.write_bytes(upload.getbuffer())
         paths.append(str(destination))
-    status, table = pipeline.ingest_uploaded(paths)
+    status, table = pipeline.ingest_uploaded(paths, replace=True)
     st.session_state.kb_table = table
     st.session_state.kb_status = clean_status(status)
     st.session_state.bootstrapped = True
+    st.session_state.messages = []
+    st.session_state.retrieved = []
+    st.session_state.pop("chat_status", None)
 
 
-st.set_page_config(page_title="HR Policy Assistant", page_icon="📚", layout="wide")
+st.set_page_config(page_title="DocuQuery AI", page_icon="📄", layout="wide")
 inject_theme_vars()
 st.markdown(THEME_CSS, unsafe_allow_html=True)
 st.markdown(HEADER_HTML, unsafe_allow_html=True)
@@ -202,7 +209,7 @@ if "messages" not in st.session_state:
     st.session_state.kb_status = ""
     st.session_state.bootstrapped = False
 
-# Load the bundled HR Manual automatically on the first visit.
+# Load the bundled demo documents automatically on the first visit.
 if not st.session_state.bootstrapped:
     load_samples()
 
@@ -212,9 +219,10 @@ if not st.session_state.bootstrapped:
 with st.sidebar:
     st.header("Knowledge base")
     st.markdown(
-        '<div class="hr-upload"><b>Add your documents</b><br>'
-        "Upload a PDF, Word, TXT, MD or CSV file, then press the button below "
-        "to make it searchable in the chat.</div>",
+        '<div class="hr-upload"><b>Upload a document</b><br>'
+        "Choose a PDF, Word, TXT, MD or CSV file and press <b>Load document</b>. "
+        "This replaces the current document — the assistant will only know "
+        "about the file you just uploaded.</div>",
         unsafe_allow_html=True,
     )
     uploads = st.file_uploader(
@@ -223,19 +231,24 @@ with st.sidebar:
         accept_multiple_files=True,
         label_visibility="collapsed",
     )
-    if st.button("Add to knowledge base", type="primary", use_container_width=True):
+    if st.button("Load document", type="primary", use_container_width=True):
         if not uploads:
             st.warning("Choose at least one file first.")
         else:
             ingest_uploads(uploads)
             st.rerun()
 
+    st.caption("Want the demo content back? Reload the bundled sample documents.")
+    if st.button("Load demo documents", use_container_width=True):
+        load_samples()
+        st.rerun()
+
     st.divider()
-    st.subheader("Indexed documents")
+    st.subheader("Current document")
     if st.session_state.kb_table:
         show_table(pd.DataFrame(st.session_state.kb_table, columns=KB_COLUMNS))
     else:
-        st.info("No documents yet. Upload a file above to get started.")
+        st.info("No document loaded. Upload a file above to get started.")
     with st.expander("Indexing details"):
         st.text(st.session_state.kb_status or "No indexing activity yet.")
 
@@ -246,12 +259,12 @@ st.subheader("Conversation")
 st.caption("Try: " + " · ".join(f"`{q}`" for q in EXAMPLES[:2]))
 
 if not st.session_state.messages:
-    st.info("Ask a question above to get started. Answers are drawn only from the indexed HR documents and include source citations.")
+    st.info("Ask a question above to get started. Answers are drawn only from the document currently loaded in the knowledge base and include source citations.")
 for message in st.session_state.messages:
     with st.chat_message(message["role"]):
         st.markdown(message["content"])
 
-question = st.chat_input("Ask a question about the HR documents…")
+question = st.chat_input("Ask a question about the loaded document…")
 if question:
     history, hits, status = pipeline.respond(question, st.session_state.messages)
     st.session_state.messages = history

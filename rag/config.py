@@ -1,4 +1,4 @@
-"""Central configuration for the HR SME RAG assistant.
+"""Central configuration for DocuQuery AI.
 
 All paths are relative to the project root so the app works both locally and
 on Streamlit Cloud. Secrets (API keys) are read from environment
@@ -19,7 +19,7 @@ CHROMA_DIR = Path(os.getenv("CHROMA_PERSIST_DIR", str(DATA_DIR / "chroma")))
 SAMPLE_DIR = ROOT / "sample_documents"
 BANNED_WORDS_FILE = Path(os.getenv("BANNED_WORDS_FILE", str(ROOT / "banned_words.txt")))
 
-COLLECTION_NAME = os.getenv("CHROMA_COLLECTION", "hr_sme_knowledge_base")
+COLLECTION_NAME = os.getenv("CHROMA_COLLECTION", "docuquery_knowledge_base")
 
 # Chunk + embed
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
