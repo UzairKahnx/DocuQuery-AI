@@ -1,5 +1,5 @@
 # Core RAG stack
-chromadb>=0.5,<2
+chromadb>=0.5,<1.0
 sentence-transformers>=3,<7
 numpy>=1.26
 pandas>=2.0

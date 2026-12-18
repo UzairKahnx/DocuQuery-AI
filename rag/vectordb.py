@@ -61,24 +61,24 @@ def get_collection():
         pass
 
     # ChromaDB 1.x uses `configuration`; older versions use `metadata`.
+    # Embeddings are L2-normalised, so the default distance works equally well
+    # even if neither custom-space option is accepted by the host.
+    attempts = (
+        {"configuration": {"hnsw": {"space": "cosine"}}},
+        {"metadata": {"hnsw:space": "cosine"}},
+        {},
+    )
     modern_error = None
-    try:
-        _collection = client.get_or_create_collection(
-            name=COLLECTION_NAME,
-            configuration={"hnsw": {"space": "cosine"}},
-        )
-        return _collection
-    except Exception as exc:
-        modern_error = exc
-
-    try:
-        _collection = client.get_or_create_collection(
-            name=COLLECTION_NAME,
-            metadata={"hnsw:space": "cosine"},
-        )
-        return _collection
-    except Exception:
-        raise modern_error
+    for options in attempts:
+        try:
+            _collection = client.get_or_create_collection(
+                name=COLLECTION_NAME, **options
+            )
+            return _collection
+        except Exception as exc:
+            if modern_error is None:
+                modern_error = exc
+    raise modern_error
 
 
 def _all_metadata() -> list[dict]:

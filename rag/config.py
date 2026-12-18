@@ -52,9 +52,10 @@ def _writable(path: Path) -> bool:
 # Streamlit Cloud mounts the repo read-only. Use a writable temp directory for
 # uploaded files when the project data directory cannot be written to.
 if not _writable(DATA_DIR):
+    import os
     import tempfile
 
-    DATA_DIR = Path(tempfile.gettempdir()) / "docuquery_data"
+    DATA_DIR = Path(tempfile.gettempdir()) / f"docuquery_data_{os.getpid()}"
     UPLOAD_DIR = DATA_DIR / "uploads"
     CHROMA_DIR = DATA_DIR / "chroma"
 
