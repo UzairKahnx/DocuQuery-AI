@@ -10,6 +10,8 @@ location, so you always know where a claim came from.
 
 **Live demo:** https://hr-sme-rag-assistant-bzajyiblyxrga5fmutkdn3.streamlit.app/
 
+**Source code:** https://github.com/UzairKahnx/DocuQuery-AI
+
 ---
 
 ## How it works
