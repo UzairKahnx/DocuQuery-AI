@@ -8,7 +8,7 @@ Markdown or CSV — and ask questions about it in natural language. Every answer
 is generated **only** from the uploaded document and cites the exact source
 location, so you always know where a claim came from.
 
-**Live demo:** https://hr-sme-rag-assistant-bzajyiblyxrga5fmutkdn3.streamlit.app/
+**Live demo:** https://docuquery-ai-m8vngrqq4n8czbtk4ixzjf.streamlit.app/
 
 **Source code:** https://github.com/UzairKahnx/DocuQuery-AI
 
