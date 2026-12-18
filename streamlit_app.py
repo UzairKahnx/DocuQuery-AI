@@ -49,7 +49,7 @@ EXAMPLES = [
 # light and dark mode. No hardcoded light-only backgrounds or text colours.
 THEME_CSS = """
 <style>
-.hr-header {
+.dq-header {
     padding: 1.15rem 1.5rem 1rem;
     border-radius: 0 0 1rem 1rem;
     background: linear-gradient(120deg, #0f172a 0%, #312e81 55%, #4f46e5 100%);
@@ -57,41 +57,41 @@ THEME_CSS = """
     margin-bottom: 1rem;
     box-shadow: 0 6px 18px rgba(15,23,42,0.18);
 }
-.hr-header h1 { margin: 0; font-size: 1.55rem; font-weight: 700; letter-spacing: -0.02em; color: #ffffff; }
-.hr-header p  { margin: 0.4rem 0 0; font-size: 0.86rem; color: #c7d2fe; }
+.dq-header h1 { margin: 0; font-size: 1.55rem; font-weight: 700; letter-spacing: -0.02em; color: #ffffff; }
+.dq-header p  { margin: 0.4rem 0 0; font-size: 0.86rem; color: #c7d2fe; }
 
 /* Rounded chat bubbles with an explicit, theme-aware text colour. */
 div[data-testid="stChatMessage"] {
     border-radius: 0.9rem;
     padding: 0.6rem 0.9rem;
     margin: 0.45rem 0;
-    border: 1px solid var(--hr-line, rgba(127,127,127,0.25));
-    background: var(--hr-bubble, transparent);
-    color: var(--hr-text, inherit);
+    border: 1px solid var(--dq-line, rgba(127,127,127,0.25));
+    background: var(--dq-bubble, transparent);
+    color: var(--dq-text, inherit);
 }
 div[data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-user"]) {
-    background: var(--hr-bubble-user, rgba(99,102,241,0.12));
-    border-color: var(--hr-accent, #6366f1);
+    background: var(--dq-bubble-user, rgba(99,102,241,0.12));
+    border-color: var(--dq-accent, #6366f1);
 }
 
 /* Sidebar upload callout - solid surface with guaranteed-readable text. */
-.hr-upload {
-    border: 1px dashed var(--hr-accent, #6366f1);
+.dq-upload {
+    border: 1px dashed var(--dq-accent, #6366f1);
     border-radius: 0.8rem;
     padding: 0.75rem 0.85rem;
     margin: 0.4rem 0 0.8rem;
-    background: var(--hr-bubble-user, rgba(99,102,241,0.12));
-    color: var(--hr-text, inherit);
+    background: var(--dq-bubble-user, rgba(99,102,241,0.12));
+    color: var(--dq-text, inherit);
     font-size: 0.86rem;
 }
-.hr-upload b { font-size: 0.92rem; color: var(--hr-text, inherit); }
+.dq-upload b { font-size: 0.92rem; color: var(--dq-text, inherit); }
 
 .stButton > button { border-radius: 0.55rem; font-weight: 600; }
 </style>
 """
 
 HEADER_HTML = """
-<div class="hr-header">
+<div class="dq-header">
   <h1>DocuQuery AI</h1>
   <p>Ask questions about any document you upload. Answers come only from the file
      currently in the knowledge base and cite their source.</p>
@@ -128,11 +128,11 @@ def inject_theme_vars() -> None:
                 var user   = dark ? 'rgba(99,102,241,0.18)'  : '#eef2ff';
                 var text   = dark ? '#f1f5f9' : '#0f172a';
                 var accent = dark ? '#818cf8' : '#4f46e5';
-                root.style.setProperty('--hr-line', line);
-                root.style.setProperty('--hr-bubble', bubble);
-                root.style.setProperty('--hr-bubble-user', user);
-                root.style.setProperty('--hr-text', text);
-                root.style.setProperty('--hr-accent', accent);
+                root.style.setProperty('--dq-line', line);
+                root.style.setProperty('--dq-bubble', bubble);
+                root.style.setProperty('--dq-bubble-user', user);
+                root.style.setProperty('--dq-text', text);
+                root.style.setProperty('--dq-accent', accent);
             }
             apply();
             setTimeout(apply, 50);
@@ -165,7 +165,7 @@ def show_table(data: pd.DataFrame) -> None:
 
 
 def load_samples() -> None:
-    """Index the bundled demo documents (including the HR Manual sample)."""
+    """Index the bundled demo documents."""
     with st.spinner(
         "Indexing the bundled sample documents - the first run downloads the "
         "embedding model and can take a few minutes..."
@@ -219,7 +219,7 @@ if not st.session_state.bootstrapped:
 with st.sidebar:
     st.header("Knowledge base")
     st.markdown(
-        '<div class="hr-upload"><b>Upload a document</b><br>'
+        '<div class="dq-upload"><b>Upload a document</b><br>'
         "Choose a PDF, Word, TXT, MD or CSV file and press <b>Load document</b>. "
         "This replaces the current document — the assistant will only know "
         "about the file you just uploaded.</div>",

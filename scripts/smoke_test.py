@@ -43,11 +43,11 @@ def main() -> None:
     count_after_first_pass = vectordb.total_chunks()
     check("chunks stored", count_after_first_pass > 20, str(count_after_first_pass))
 
-    again = vectordb.ingest_file(SAMPLE_DIR / "hr_policies_faq.md")
+    again = vectordb.ingest_file(SAMPLE_DIR / "company_faq.md")
     check("re-upload is skipped", again["status"] == "skipped")
     check("no duplicates created", vectordb.total_chunks() == count_after_first_pass)
 
-    chunks = split_text((SAMPLE_DIR / "hr_policies_faq.md").read_text(encoding="utf-8"))
+    chunks = split_text((SAMPLE_DIR / "company_faq.md").read_text(encoding="utf-8"))
     sizes = [len(chunk) for chunk in chunks]
     check("chunk sizes in 500-1000 band", all(500 <= size <= 1100 for size in sizes), str(sizes[:8]))
 
@@ -55,7 +55,7 @@ def main() -> None:
     check("knowledge base table has all files", len(table) == len(samples))
     check(
         "table keeps source file names",
-        any(row[0] == "hr_onboarding_guide.docx" for row in table),
+        any(row[0] == "employee_guide.docx" for row in table),
     )
 
     hits = retrieval.retrieve("How many days of annual leave are employees entitled to?")
@@ -79,7 +79,7 @@ def main() -> None:
     history, shown, status = pipeline.respond("quantum chromodynamics and alpine gardening", [])
     check("no-match response says I don't know", "don't know" in history[-1]["content"].lower())
 
-    history, shown, status = pipeline.respond("What is the password for the HR portal?", [])
+    history, shown, status = pipeline.respond("What is the password for the employee portal?", [])
     check("banned question blocked", "can't help" in history[-1]["content"].lower())
     check("blocked question returns no chunks", not shown)
 

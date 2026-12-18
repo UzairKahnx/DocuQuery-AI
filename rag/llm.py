@@ -19,7 +19,7 @@ Do not use any outside knowledge, general assumptions, or information you learne
 
 Rules you must follow:
 1. If the answer is not clearly present in the CONTEXT, reply exactly: "I don't know - this is not covered in the documents."
-2. Cite the source for every factual claim, using the given file name and page/row/line, e.g. [hr_manual.pdf, page 41].
+2. Cite the source for every factual claim, using the given file name and page/row/line, e.g. [report.pdf, page 41].
 3. Stay short: 1-4 sentences, or at most 4 short bullet points. No greeting, no preamble, no closing offer.
 4. Never invent numbers, dates, names, policies, or article numbers that are not in the CONTEXT.
 5. If the CONTEXT conflicts with itself, say so briefly and cite both sources.
@@ -147,7 +147,7 @@ def _extractive_fallback(question: str, chunks: list[dict]) -> str:
     """Offline demo mode: a clear, professional answer with brief discussion.
 
     Used only when no API key is configured. Rather than dumping raw retrieved
-    text (e.g. a semicolon-separated CSV row), it reads like a real HR answer:
+    text (e.g. a semicolon-separated CSV row), it reads like a real answer:
     a direct reply, a short discussion of the key point, and clean citations.
     Deployments with an API key use the real LLM instead.
     """

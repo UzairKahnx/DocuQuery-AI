@@ -127,17 +127,17 @@ docuquery-ai/
 │   ├── create_samples.py       # regenerate the bundled sample files
 │   └── smoke_test.py           # end-to-end local checks
 └── sample_documents/
-    ├── giz2019_en_hr-manual-small-and-medium-sized-enterprises.pdf
-    ├── hr_onboarding_guide.docx
-    ├── hr_policies_faq.md
-    ├── hr_helpdesk_notes.txt
-    ├── leave_entitlements.csv
-    └── demo_employee_handbook.md
+    ├── company_handbook.pdf
+    ├── employee_guide.docx
+    ├── company_handbook.md
+    ├── company_faq.md
+    ├── helpdesk_notes.txt
+    └── benefits.csv
 ```
 
 > The sample files are bundled demo content only. They demonstrate the four
-> supported formats and are not tied to the product — upload your own document
-> to use DocuQuery AI for any topic.
+> supported formats with a neutral company-handbook theme — upload your own
+> document to use DocuQuery AI for any topic.
 
 ---
 
