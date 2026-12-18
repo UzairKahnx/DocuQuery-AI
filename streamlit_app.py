@@ -37,7 +37,7 @@ from rag.config import UPLOAD_DIR  # noqa: E402
 KB_COLUMNS = ["Source file", "Type", "Pages / rows / sections", "Chunks"]
 RETRIEVED_COLUMNS = ["Source file", "Location", "Similarity", "Chunk text"]
 
-CHAT_HEIGHT = 560
+CHAT_HEIGHT = 600
 
 EXAMPLES = [
     "How many days of annual leave does an employee get?",
@@ -46,70 +46,47 @@ EXAMPLES = [
     "Where are the fire extinguishers and first-aid kits?",
 ]
 
-# --- Polished, professional theme (deep indigo / slate) ----------------------
+# --- Theme-agnostic professional styling ------------------------------------
+# Uses Streamlit's own theme variables so the UI is fully readable in BOTH
+# light and dark mode. No hardcoded light-only backgrounds or text colours.
 THEME_CSS = """
 <style>
-:root {
-    --ink:        #0f172a;
-    --muted:      #64748b;
-    --line:       #e2e8f0;
-    --brand:      #4f46e5;
-    --brand-soft: #eef2ff;
-    --surface:    #ffffff;
-    --page:       #f8fafc;
-}
-.stApp { background: var(--page); }
-
-/* Header band */
 .hr-header {
-    padding: 1.1rem 1.4rem 0.9rem;
+    padding: 1.15rem 1.5rem 1rem;
     border-radius: 0 0 1rem 1rem;
     background: linear-gradient(120deg, #0f172a 0%, #312e81 55%, #4f46e5 100%);
-    color: #fff;
-    margin-bottom: 1.1rem;
-    box-shadow: 0 6px 18px rgba(15,23,42,0.14);
+    color: #ffffff;
+    margin-bottom: 1rem;
+    box-shadow: 0 6px 18px rgba(15,23,42,0.18);
 }
-.hr-header h1 { margin: 0; font-size: 1.5rem; font-weight: 700; letter-spacing: -0.02em; }
-.hr-header p  { margin: 0.35rem 0 0; font-size: 0.86rem; color: #c7d2fe; }
+.hr-header h1 { margin: 0; font-size: 1.55rem; font-weight: 700; letter-spacing: -0.02em; color: #ffffff; }
+.hr-header p  { margin: 0.4rem 0 0; font-size: 0.86rem; color: #c7d2fe; }
 
-/* Sidebar card */
-section[data-testid="stSidebar"] { background: #0f172a; }
-section[data-testid="stSidebar"] * { color: #e2e8f0; }
-.hr-card {
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: 0.85rem;
-    padding: 0.9rem 1rem;
-    margin-bottom: 0.8rem;
-}
-.hr-card h3 { margin: 0 0 0.4rem; font-size: 0.95rem; color: var(--ink); }
-
-/* Chat message bubbles */
+/* Rounded chat bubbles that inherit Streamlit's theme text colour. */
 div[data-testid="stChatMessage"] {
     border-radius: 0.9rem;
-    padding: 0.65rem 0.9rem;
-    margin: 0.4rem 0;
-    border: 1px solid var(--line);
-    background: var(--surface);
-    box-shadow: 0 1px 3px rgba(15,23,42,0.05);
+    padding: 0.6rem 0.9rem;
+    margin: 0.45rem 0;
+    border: 1px solid var(--hr-line);
+    background: var(--hr-bubble);
 }
 div[data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-user"]) {
-    background: var(--brand-soft);
-    border-color: #c7d2fe;
-}
-div[data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-assistant"]) {
-    background: var(--surface);
+    background: var(--hr-bubble-user);
+    border-color: var(--hr-accent);
 }
 
-/* Chat input + buttons */
-.stChatInputContainer { padding-top: 0.5rem; }
-.stButton > button {
-    border-radius: 0.55rem;
-    font-weight: 600;
+/* Sidebar upload callout - uses theme-aware translucent surfaces. */
+.hr-upload {
+    border: 1px dashed var(--hr-accent);
+    border-radius: 0.8rem;
+    padding: 0.75rem 0.85rem;
+    margin: 0.4rem 0 0.8rem;
+    background: var(--hr-bubble-user);
+    font-size: 0.86rem;
 }
+.hr-upload b { font-size: 0.92rem; }
 
-/* Subtle section captions */
-.hr-caption { color: var(--muted); font-size: 0.84rem; }
+.stButton > button { border-radius: 0.55rem; font-weight: 600; }
 </style>
 """
 
@@ -120,6 +97,41 @@ HEADER_HTML = """
      Answers come only from the documents in the knowledge base and cite their source.</p>
 </div>
 """
+
+
+def inject_theme_vars() -> None:
+    """Set theme-aware CSS variables from Streamlit's active theme at runtime."""
+    st_html(
+        """
+        <script>
+        (function () {
+            function apply() {
+                var root = window.parent.document.documentElement;
+                var dark = root.getAttribute('data-theme') === 'dark';
+                var cs = window.parent.getComputedStyle(root);
+                var accent = cs.getPropertyValue('--primary-color').trim() || '#6366f1';
+                var text   = cs.getPropertyValue('--text-color').trim() || '#262730';
+                var bg     = cs.getPropertyValue('--background-color').trim() || '#ffffff';
+                var line   = dark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.12)';
+                var bubble = dark ? 'rgba(255,255,255,0.04)' : '#ffffff';
+                var user   = dark ? 'rgba(99,102,241,0.16)'  : '#eef2ff';
+                root.style.setProperty('--hr-line', line);
+                root.style.setProperty('--hr-bubble', bubble);
+                root.style.setProperty('--hr-bubble-user', user);
+                root.style.setProperty('--hr-accent', accent);
+            }
+            apply();
+            if (window.parent.MutationObserver) {
+                new window.parent.MutationObserver(apply).observe(
+                    window.parent.document.documentElement,
+                    { attributes: true, attributeFilter: ['data-theme'] }
+                );
+            }
+        })();
+        </script>
+        """,
+        height=0,
+    )
 
 
 def scroll_chat_to_bottom() -> None:
@@ -193,6 +205,7 @@ def ingest_uploads(uploads) -> None:
 
 
 st.set_page_config(page_title="HR Policy Assistant", page_icon="📚", layout="wide")
+inject_theme_vars()
 st.markdown(THEME_CSS, unsafe_allow_html=True)
 st.markdown(HEADER_HTML, unsafe_allow_html=True)
 
@@ -211,14 +224,18 @@ if not st.session_state.bootstrapped:
 # Sidebar: knowledge base / document management
 # ---------------------------------------------------------------------------
 with st.sidebar:
-    st.markdown("### Knowledge base")
-    st.caption("The bundled HR Manual and samples are ready to query.")
-
+    st.header("Knowledge base")
+    st.markdown(
+        '<div class="hr-upload"><b>Add your documents</b><br>'
+        "Upload a PDF, Word, TXT, MD or CSV file, then press the button below "
+        "to make it searchable in the chat.</div>",
+        unsafe_allow_html=True,
+    )
     uploads = st.file_uploader(
-        "Add documents (PDF / DOCX / TXT / MD / CSV)",
+        "Choose files",
         type=["pdf", "docx", "txt", "md", "csv"],
         accept_multiple_files=True,
-        help="Uploaded files are indexed into the RAG so you can ask questions about them.",
+        label_visibility="collapsed",
     )
     if st.button("Add to knowledge base", type="primary", use_container_width=True):
         if not uploads:
@@ -227,10 +244,14 @@ with st.sidebar:
             ingest_uploads(uploads)
             st.rerun()
 
-    st.markdown("**Indexed documents**")
-    show_table(pd.DataFrame(st.session_state.kb_table, columns=KB_COLUMNS))
-    with st.expander("Indexing status"):
-        st.text(st.session_state.kb_status)
+    st.divider()
+    st.subheader("Indexed documents")
+    if st.session_state.kb_table:
+        show_table(pd.DataFrame(st.session_state.kb_table, columns=KB_COLUMNS))
+    else:
+        st.info("No documents yet. Upload a file above to get started.")
+    with st.expander("Indexing details"):
+        st.text(st.session_state.kb_status or "No indexing activity yet.")
 
 # ---------------------------------------------------------------------------
 # Main: ChatGPT-style conversation
@@ -240,18 +261,7 @@ st.caption("Try: " + " · ".join(f"`{q}`" for q in EXAMPLES[:2]))
 
 with st.container(height=CHAT_HEIGHT):
     if not st.session_state.messages:
-        st.markdown(
-            """
-            <div class="hr-card">
-              <h3>Welcome 👋</h3>
-              <div class="hr-caption">
-                Ask a question above to get started. Answers are drawn only from
-                the indexed HR documents and include source citations.
-              </div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
+        st.info("Ask a question above to get started. Answers are drawn only from the indexed HR documents and include source citations.")
     for message in st.session_state.messages:
         with st.chat_message(message["role"]):
             st.markdown(message["content"])
@@ -265,8 +275,10 @@ if question:
     st.session_state.chat_status = clean_status(status)
     st.rerun()
 
-if "chat_status" in st.session_state:
-    st.caption(st.session_state.chat_status)
+# Keep a subtle note only when the assistant could not find an answer.
+last_status = st.session_state.get("chat_status", "")
+if last_status and "No chunk passed" in last_status:
+    st.caption("ℹ️ No matching passage was found in the documents. Try rephrasing your question.")
 
 action_col, _ = st.columns([1, 4])
 with action_col:
@@ -275,12 +287,3 @@ with action_col:
         st.session_state.retrieved = []
         st.session_state.pop("chat_status", None)
         st.rerun()
-
-with st.expander("Retrieved source snippets (similarity >= 0.30)", expanded=False):
-    show_table(pd.DataFrame(st.session_state.retrieved, columns=RETRIEVED_COLUMNS))
-
-st.markdown(
-    "---\n"
-    "Questions and answers are screened against `banned_words.txt`. "
-    "The LLM API key is stored in Streamlit Secrets, never in the code."
-)
