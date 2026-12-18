@@ -1,9 +1,13 @@
-"""Persistent ChromaDB collection with idempotent file ingestion."""
+"""ChromaDB collection with idempotent file ingestion.
+
+On a normal machine the collection is persisted under ``data/chroma``. On
+read-only hosts such as Streamlit Cloud the app falls back to an in-memory
+(Ephemeral) client, which keeps the app fully functional for the session.
+"""
 
 from __future__ import annotations
 
 import shutil
-from collections import defaultdict
 from pathlib import Path
 
 import chromadb
@@ -13,38 +17,67 @@ from .config import CHROMA_DIR, COLLECTION_NAME
 from .embeddings import embed_texts
 from .loaders import load_file
 
+_client = None
+_collection = None
+
+
+def _persist_dir_writable() -> bool:
+    """Return True only if ChromaDB can actually write to the persist dir."""
+    try:
+        CHROMA_DIR.mkdir(parents=True, exist_ok=True)
+        probe = CHROMA_DIR / ".write_test"
+        probe.write_text("ok", encoding="utf-8")
+        probe.unlink()
+        return True
+    except Exception:
+        return False
+
+
+def get_client():
+    """Return a singleton client: persistent when possible, ephemeral otherwise."""
+    global _client
+    if _client is None:
+        if _persist_dir_writable():
+            _client = chromadb.PersistentClient(path=str(CHROMA_DIR))
+        else:
+            # Streamlit Cloud and other read-only filesystems.
+            _client = chromadb.EphemeralClient()
+    return _client
+
 
 def get_collection():
-    """Open (or create) the persistent cosine-similarity collection.
+    """Open (or create) the cosine-similarity collection."""
+    global _collection
+    if _collection is not None:
+        return _collection
 
-    ChromaDB 1.x moved the HNSW space setting from ``metadata`` to
-    ``configuration`` and tightened metadata validation. Try the modern API
-    first, then fall back to the legacy form for older installations.
-    """
-    client = chromadb.PersistentClient(path=str(CHROMA_DIR))
+    client = get_client()
 
     # Prefer an existing collection - its configuration is already correct.
     try:
-        return client.get_collection(name=COLLECTION_NAME)
+        _collection = client.get_collection(name=COLLECTION_NAME)
+        return _collection
     except Exception:
         pass
 
+    # ChromaDB 1.x uses `configuration`; older versions use `metadata`.
     modern_error = None
     try:
-        return client.get_or_create_collection(
+        _collection = client.get_or_create_collection(
             name=COLLECTION_NAME,
             configuration={"hnsw": {"space": "cosine"}},
         )
-    except Exception as exc:  # ChromaDB < 1 or a configuration mismatch
+        return _collection
+    except Exception as exc:
         modern_error = exc
 
     try:
-        return client.get_or_create_collection(
+        _collection = client.get_or_create_collection(
             name=COLLECTION_NAME,
             metadata={"hnsw:space": "cosine"},
         )
+        return _collection
     except Exception:
-        # Surface the first (modern) failure if both attempts fail.
         raise modern_error
 
 
@@ -150,11 +183,16 @@ def ingest_file(path: str | Path, force: bool = False) -> dict:
 
 def clear_knowledge_base() -> None:
     """Delete the collection so the app can be reset (used by tests / UI)."""
-    client = chromadb.PersistentClient(path=str(CHROMA_DIR))
+    global _client, _collection
     try:
-        client.delete_collection(COLLECTION_NAME)
+        get_client().delete_collection(COLLECTION_NAME)
     except Exception:
         pass
-    if CHROMA_DIR.exists():
-        shutil.rmtree(CHROMA_DIR, ignore_errors=True)
-    CHROMA_DIR.mkdir(parents=True, exist_ok=True)
+    _collection = None
+
+    # Only touch the filesystem when it is actually writable.
+    if _persist_dir_writable():
+        _client = None
+        if CHROMA_DIR.exists():
+            shutil.rmtree(CHROMA_DIR, ignore_errors=True)
+        CHROMA_DIR.mkdir(parents=True, exist_ok=True)

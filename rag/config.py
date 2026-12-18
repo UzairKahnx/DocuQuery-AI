@@ -37,5 +37,29 @@ GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
 
 SUPPORTED_EXTENSIONS = {".pdf", ".docx", ".txt", ".md", ".csv"}
 
+def _writable(path: Path) -> bool:
+    """Check whether a directory can actually be written to."""
+    try:
+        path.mkdir(parents=True, exist_ok=True)
+        probe = path / ".write_test"
+        probe.write_text("ok", encoding="utf-8")
+        probe.unlink()
+        return True
+    except Exception:
+        return False
+
+
+# Streamlit Cloud mounts the repo read-only. Use a writable temp directory for
+# uploaded files when the project data directory cannot be written to.
+if not _writable(DATA_DIR):
+    import tempfile
+
+    DATA_DIR = Path(tempfile.gettempdir()) / "docuquery_data"
+    UPLOAD_DIR = DATA_DIR / "uploads"
+    CHROMA_DIR = DATA_DIR / "chroma"
+
 for _directory in (DATA_DIR, UPLOAD_DIR, CHROMA_DIR):
-    _directory.mkdir(parents=True, exist_ok=True)
+    try:
+        _directory.mkdir(parents=True, exist_ok=True)
+    except Exception:
+        pass
