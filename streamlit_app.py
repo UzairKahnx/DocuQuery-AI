@@ -162,41 +162,38 @@ def scroll_chat_to_bottom() -> None:
     """
     st_html(
         """
-        <div id="hr-chat-anchor"></div>
         <script>
         (function () {
-            function findBox(anchor) {
-                // Walk up from the anchor to the nearest scrollable element.
-                var node = anchor.parentElement;
+            // This script lives in an iframe that is rendered *inside* the
+            // fixed-height chat container. Starting from the iframe element
+            // itself and walking up the parent document reliably reaches that
+            // container - unlike searching by a marker id in the parent doc.
+            function scrollDown() {
+                var frame = window.frameElement;
+                if (!frame) return;
+                var outer = frame.ownerDocument.defaultView;
+                var node = frame;
                 while (node) {
-                    var style = window.parent.getComputedStyle(node);
+                    var style = outer.getComputedStyle(node);
                     if (/auto|scroll/.test(style.overflowY) &&
                         node.scrollHeight > node.clientHeight + 2) {
-                        return node;
+                        node.scrollTop = node.scrollHeight;
+                        return;
                     }
                     node = node.parentElement;
                 }
-                return null;
-            }
-            function scrollDown() {
-                var anchor = window.parent.document.getElementById('hr-chat-anchor');
-                if (!anchor) return;
-                var box = findBox(anchor);
-                if (box) { box.scrollTop = box.scrollHeight; }
-                else {
-                    // Fallback: scroll the last chat message into view.
-                    var msgs = window.parent.document.querySelectorAll(
-                        '[data-testid="stChatMessage"]');
-                    if (msgs.length) {
-                        msgs[msgs.length - 1].scrollIntoView({block: 'end'});
-                    }
+                // Fallback: scroll the last chat message into view.
+                var msgs = outer.document.querySelectorAll('[data-testid="stChatMessage"]');
+                if (msgs.length) {
+                    msgs[msgs.length - 1].scrollIntoView({block: 'end'});
                 }
             }
-            [0, 40, 120, 300].forEach(function (d) { setTimeout(scrollDown, d); });
+            [0, 30, 100, 250, 500].forEach(function (d) { setTimeout(scrollDown, d); });
         })();
         </script>
         """,
         height=0,
+        key=f"hr-chat-scroll-{len(st.session_state.messages)}",
     )
 
 
@@ -301,7 +298,10 @@ with st.container(height=CHAT_HEIGHT):
     for message in st.session_state.messages:
         with st.chat_message(message["role"]):
             st.markdown(message["content"])
-scroll_chat_to_bottom()
+    # Placed as the LAST child of the scroll container so the helper can locate
+    # it by walking up from its own iframe. This is what makes the newest answer
+    # visible without the user having to scroll.
+    scroll_chat_to_bottom()
 
 question = st.chat_input("Ask a question about the HR documents…")
 if question:
