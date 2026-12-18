@@ -15,12 +15,37 @@ from .loaders import load_file
 
 
 def get_collection():
-    """Open (or create) the persistent cosine-similarity collection."""
+    """Open (or create) the persistent cosine-similarity collection.
+
+    ChromaDB 1.x moved the HNSW space setting from ``metadata`` to
+    ``configuration`` and tightened metadata validation. Try the modern API
+    first, then fall back to the legacy form for older installations.
+    """
     client = chromadb.PersistentClient(path=str(CHROMA_DIR))
-    return client.get_or_create_collection(
-        name=COLLECTION_NAME,
-        metadata={"hnsw:space": "cosine", "description": "DocuQuery AI document chunks"},
-    )
+
+    # Prefer an existing collection - its configuration is already correct.
+    try:
+        return client.get_collection(name=COLLECTION_NAME)
+    except Exception:
+        pass
+
+    modern_error = None
+    try:
+        return client.get_or_create_collection(
+            name=COLLECTION_NAME,
+            configuration={"hnsw": {"space": "cosine"}},
+        )
+    except Exception as exc:  # ChromaDB < 1 or a configuration mismatch
+        modern_error = exc
+
+    try:
+        return client.get_or_create_collection(
+            name=COLLECTION_NAME,
+            metadata={"hnsw:space": "cosine"},
+        )
+    except Exception:
+        # Surface the first (modern) failure if both attempts fail.
+        raise modern_error
 
 
 def _all_metadata() -> list[dict]:
