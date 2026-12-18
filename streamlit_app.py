@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pandas as pd
 import streamlit as st
+from streamlit.components.v1 import html as st_html
 
 # --- Secrets -> environment (must happen before importing rag.config) -------
 for _key in (
@@ -36,28 +37,10 @@ from rag.config import UPLOAD_DIR  # noqa: E402
 KB_COLUMNS = ["Source file", "Type", "Pages / rows / sections", "Chunks"]
 RETRIEVED_COLUMNS = ["Source file", "Location", "Similarity", "Chunk text"]
 
-# Fixed-height, scrollable chat area: older messages stay above, the latest
-# answer is always visible at the bottom. The inner container scrolls and a
-# small script keeps it pinned to the newest message.
-CHAT_CSS = """
-<style>
-div.hr-chat-scroll {
-    max-height: 520px;
-    overflow-y: auto;
-    border: 1px solid rgba(120,120,120,0.25);
-    border-radius: 0.6rem;
-    padding: 0.6rem 0.9rem;
-    margin-bottom: 0.6rem;
-    background: rgba(127,127,127,0.04);
-}
-</style>
-<script>
-function scrollHrChat() {
-    var el = window.parent.document.querySelector('.hr-chat-scroll');
-    if (el) { el.scrollTop = el.scrollHeight; }
-}
-</script>
-"""
+# Chat messages are rendered inside a real Streamlit container with a fixed
+# height. That gives a native scrollbar: older messages scroll up and the newest
+# answer appears at the bottom. (st.container(height=...) needs Streamlit >=1.37.)
+CHAT_HEIGHT = 520
 
 EXAMPLES = [
     "How many days of annual leave does an employee get?",
@@ -65,6 +48,36 @@ EXAMPLES = [
     "How is overtime on a public holiday paid?",
     "Where are the fire extinguishers and first-aid kits?",
 ]
+
+
+def scroll_chat_to_bottom() -> None:
+    """Pin the scrollable chat container to its newest message after a rerun."""
+    st_html(
+        """
+        <div id="hr-chat-anchor"></div>
+        <script>
+        (function () {
+            function scrollDown() {
+                var anchor = window.parent.document.getElementById('hr-chat-anchor');
+                if (!anchor) return;
+                var node = anchor;
+                while (node) {
+                    if (node.scrollHeight > node.clientHeight + 4 &&
+                        /auto|scroll/.test(window.parent.getComputedStyle(node).overflowY)) {
+                        node.scrollTop = node.scrollHeight;
+                        return;
+                    }
+                    node = node.parentElement;
+                }
+            }
+            scrollDown();
+            window.parent.requestAnimationFrame(scrollDown);
+            setTimeout(scrollDown, 60);
+        })();
+        </script>
+        """,
+        height=0,
+    )
 
 
 def clean_status(status: str) -> str:
@@ -108,7 +121,6 @@ def ingest_uploads(uploads) -> None:
 
 
 st.set_page_config(page_title="HR Policy RAG Assistant", page_icon="📚", layout="wide")
-st.markdown(CHAT_CSS, unsafe_allow_html=True)
 st.title("HR Policy RAG Assistant")
 st.markdown(
     "Ask questions about HR policies for small and medium-sized enterprises. "
@@ -156,16 +168,12 @@ with right:
     st.subheader("2. Ask a question")
     st.caption("Try: " + " · ".join(f"`{question}`" for question in EXAMPLES[:2]))
 
-    st.markdown('<div class="hr-chat-scroll">', unsafe_allow_html=True)
-    for message in st.session_state.messages:
-        with st.chat_message(message["role"]):
-            st.markdown(message["content"])
-    st.markdown("</div>", unsafe_allow_html=True)
-    # Pin the view to the newest message on every rerun.
-    st.markdown(
-        "<script>scrollHrChat();</script>",
-        unsafe_allow_html=True,
-    )
+    # Real scrollable area: older messages scroll up, newest stays at bottom.
+    with st.container(height=CHAT_HEIGHT):
+        for message in st.session_state.messages:
+            with st.chat_message(message["role"]):
+                st.markdown(message["content"])
+    scroll_chat_to_bottom()
 
     question = st.chat_input("Ask a question about the HR documents")
     if question:
