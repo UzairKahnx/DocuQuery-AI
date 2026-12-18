@@ -1,29 +1,51 @@
 # DocuQuery AI
 
-A general-purpose Retrieval-Augmented Generation assistant, built with
-**Streamlit**, that answers questions about **any document you upload** using
-**only** that document's content. Answers cite the exact source file and
-location, so you can trust where every claim comes from.
+**Ask questions. Get answers grounded in your documents.**
 
-The app opens with a bundled demo document set (including the public
-[GIZ / Jordan Ministry of Labour HR Manual for SMEs (2019)](https://www.giz.de/))
-so new users can try it immediately. Uploading your own file **replaces** the
-current knowledge base — the assistant then knows only about your file.
+DocuQuery AI is a general-purpose Retrieval-Augmented Generation (RAG)
+assistant built with **Streamlit**. Upload any document — PDF, Word, text,
+Markdown or CSV — and ask questions about it in natural language. Every answer
+is generated **only** from the uploaded document and cites the exact source
+location, so you always know where a claim came from.
 
 **Live demo:** https://hr-sme-rag-assistant-bzajyiblyxrga5fmutkdn3.streamlit.app/
 
+---
+
+## How it works
+
+1. **Upload a document** using the sidebar. Supported formats: `.pdf`, `.docx`,
+   `.txt`, `.md`, `.csv`.
+2. The file is parsed, split into overlapping chunks, embedded, and stored in a
+   persistent vector database (ChromaDB).
+3. **Ask a question** in the chat. The most relevant chunks are retrieved by
+   cosine similarity, and an LLM answers using only that evidence.
+4. Every answer includes **source citations** (file name + page / row / line /
+   paragraph), following a strict "no outside knowledge" system prompt.
+
+Uploading a new document **replaces** the current one — the assistant knows only
+about the file you just loaded. A **Load demo documents** button restores the
+bundled samples whenever you want to try the app again.
+
+---
+
 ## Features
 
-- **Ready to try:** demo documents are indexed on first visit — just open the
-  app and start asking.
-- **Load any document:** upload a PDF, Word (`.docx`), TXT/MD or CSV file and
-  press **Load document**. The previous document is cleared, so the assistant
-  answers only from the new file.
-- **Restore the demo:** press **Load demo documents** in the sidebar to bring
-  back the bundled samples at any time.
-- **Grounded, cited answers:** every answer refers to the source file and page /
-  row / paragraph the evidence came from.
-- **Safety:** questions and answers are screened against `banned_words.txt`.
+- **Any document, any topic** — PDF, Word, TXT, MD and CSV are all supported.
+- **Single-document focus** — each upload replaces the previous knowledge base,
+  keeping answers precise and scoped to one file.
+- **Grounded, cited answers** — responses reference the exact page / row / line
+  the evidence came from and never invent information.
+- **Pluggable LLM** — Groq by default, Gemini supported, with a clearly labelled
+  offline extractive fallback when no API key is configured.
+- **Safety screening** — questions and answers are checked against a
+  configurable banned-word list.
+- **Clean chat UI** — a professional, theme-aware interface (light and dark
+  mode) with a natural conversation flow.
+- **Demo ready** — bundled sample documents let new users try the platform
+  immediately, no setup required.
+
+---
 
 ## Run locally
 
@@ -32,21 +54,27 @@ python -m pip install -r requirements.txt
 python -m streamlit run streamlit_app.py       # http://localhost:8501
 ```
 
-(Optional: `python scripts/create_samples.py` regenerates the companion sample
-files; `python scripts/smoke_test.py` runs end-to-end checks.)
+Optional helpers:
+
+```bash
+python scripts/create_samples.py   # regenerate the bundled sample files
+python scripts/smoke_test.py       # end-to-end pipeline checks
+```
+
+---
 
 ## Deploy to Streamlit Community Cloud
 
 1. Push this repository to GitHub and create a Streamlit Cloud app from it.
 2. In **App settings → Main file path**, set **`streamlit_app.py`**.
-   (`app.py` is kept as a compatibility shim that runs the same UI.)
-3. In **App secrets**, add `GROQ_API_KEY` (or `GEMINI_API_KEY`).
-   `streamlit_app.py` copies secrets into environment variables before the
-   pipeline is imported, so no key is written into the code or repository.
+   (`app.py` is a compatibility shim that runs the same UI.)
+3. In **App secrets**, add `GROQ_API_KEY` (or `GEMINI_API_KEY`). Secrets are
+   copied into environment variables before the pipeline is imported, so no key
+   is ever written into the code or repository.
 4. Deploy. On first load the app indexes the bundled demo documents; this
-   downloads the embedding model and can take a few minutes on the free tier.
+   downloads the embedding model and may take a few minutes on the free tier.
 
-### LLM API key (not stored in the repo)
+### LLM API keys (never stored in the repo)
 
 The LLM call uses Groq by default; Gemini is also supported.
 
@@ -56,21 +84,30 @@ The LLM call uses Groq by default; Gemini is also supported.
 | `GEMINI_API_KEY` | `GEMINI_API_KEY` | `gemini-2.0-flash` |
 
 Set `LLM_PROVIDER = "gemini"` as an additional Secret to prefer Gemini. Without
-a key the app runs in a clearly labelled offline extractive mode so the UI can
+a key, the app runs in a labelled offline extractive mode so the interface can
 still be tested.
 
-Example questions for the bundled demo documents:
+---
 
-- How many days of annual leave does an employee get?
-- What is the maximum length of the probationary period?
-- How is overtime on a public holiday paid?
-- Where are the fire extinguishers and first-aid kits?
-- What is the password for the HR portal? *(blocked by the banned-word check)*
+## Example questions
+
+With the bundled demo documents loaded, try:
+
+- Summarise the key points of the document.
+- What are the main policies described in this file?
+- What benefits are mentioned in the document?
+- List the important rules and who they apply to.
+
+After uploading your own file, ask anything about its contents — for example,
+*"What are the key terms of this contract?"* or
+*"Summarise the findings of this report."*
+
+---
 
 ## Project structure
 
 ```
-RagModel/
+docuquery-ai/
 ├── streamlit_app.py            # Streamlit UI / cloud entry point
 ├── app.py                      # compatibility shim -> streamlit_app.py
 ├── banned_words.txt            # screened against question and answer
@@ -78,7 +115,7 @@ RagModel/
 ├── README.md                   # this file
 ├── rag/
 │   ├── config.py               # paths, model, thresholds (no secrets)
-│   ├── loaders.py              # 4 loaders with source + page/row metadata
+│   ├── loaders.py              # loaders with source + page/row metadata
 │   ├── chunking.py             # 900-char chunks, 120-char overlap, file hash
 │   ├── embeddings.py           # all-MiniLM-L6-v2
 │   ├── vectordb.py             # persistent ChromaDB + deduplication
@@ -87,7 +124,7 @@ RagModel/
 │   ├── safety.py               # banned-word screening
 │   └── pipeline.py             # orchestration for the UI
 ├── scripts/
-│   ├── create_samples.py       # regenerate DOCX / MD / TXT / CSV samples
+│   ├── create_samples.py       # regenerate the bundled sample files
 │   └── smoke_test.py           # end-to-end local checks
 └── sample_documents/
     ├── giz2019_en_hr-manual-small-and-medium-sized-enterprises.pdf
@@ -98,10 +135,16 @@ RagModel/
     └── demo_employee_handbook.md
 ```
 
+> The sample files are bundled demo content only. They demonstrate the four
+> supported formats and are not tied to the product — upload your own document
+> to use DocuQuery AI for any topic.
+
+---
+
 ## Notes
 
 - The knowledge base is scoped to the current document: retrieved context is
   the only thing sent to the LLM as evidence. Uploading replaces it entirely.
 - Embeddings and ChromaDB data are created under `data/` and are ignored by git.
-- All sample content is either public (the GIZ manual) or fictional (the
-  companion files). Do not upload private documents to a public deployment.
+- All bundled sample content is either public or fictional. Do not upload
+  private or confidential documents to a public deployment.
