@@ -62,29 +62,31 @@ THEME_CSS = """
 .hr-header h1 { margin: 0; font-size: 1.55rem; font-weight: 700; letter-spacing: -0.02em; color: #ffffff; }
 .hr-header p  { margin: 0.4rem 0 0; font-size: 0.86rem; color: #c7d2fe; }
 
-/* Rounded chat bubbles that inherit Streamlit's theme text colour. */
+/* Rounded chat bubbles with an explicit, theme-aware text colour. */
 div[data-testid="stChatMessage"] {
     border-radius: 0.9rem;
     padding: 0.6rem 0.9rem;
     margin: 0.45rem 0;
-    border: 1px solid var(--hr-line);
-    background: var(--hr-bubble);
+    border: 1px solid var(--hr-line, rgba(127,127,127,0.25));
+    background: var(--hr-bubble, transparent);
+    color: var(--hr-text, inherit);
 }
 div[data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-user"]) {
-    background: var(--hr-bubble-user);
-    border-color: var(--hr-accent);
+    background: var(--hr-bubble-user, rgba(99,102,241,0.12));
+    border-color: var(--hr-accent, #6366f1);
 }
 
-/* Sidebar upload callout - uses theme-aware translucent surfaces. */
+/* Sidebar upload callout - solid surface with guaranteed-readable text. */
 .hr-upload {
-    border: 1px dashed var(--hr-accent);
+    border: 1px dashed var(--hr-accent, #6366f1);
     border-radius: 0.8rem;
     padding: 0.75rem 0.85rem;
     margin: 0.4rem 0 0.8rem;
-    background: var(--hr-bubble-user);
+    background: var(--hr-bubble-user, rgba(99,102,241,0.12));
+    color: var(--hr-text, inherit);
     font-size: 0.86rem;
 }
-.hr-upload b { font-size: 0.92rem; }
+.hr-upload b { font-size: 0.92rem; color: var(--hr-text, inherit); }
 
 .stButton > button { border-radius: 0.55rem; font-weight: 600; }
 </style>
@@ -105,26 +107,42 @@ def inject_theme_vars() -> None:
         """
         <script>
         (function () {
+            function isDark() {
+                var d = window.parent.document;
+                var root = d.documentElement;
+                if (root.getAttribute('data-theme') === 'dark') return true;
+                if (d.body && d.body.classList.contains('dark')) return true;
+                // Fall back to measuring the actual app background colour.
+                var app = d.querySelector('.stApp');
+                var bg = app ? window.parent.getComputedStyle(app).backgroundColor : '';
+                var m = bg.match(/\\d+/g);
+                if (m && m.length >= 3) {
+                    var lum = (parseInt(m[0]) + parseInt(m[1]) + parseInt(m[2])) / 3;
+                    return lum < 128;
+                }
+                return false;
+            }
             function apply() {
                 var root = window.parent.document.documentElement;
-                var dark = root.getAttribute('data-theme') === 'dark';
-                var cs = window.parent.getComputedStyle(root);
-                var accent = cs.getPropertyValue('--primary-color').trim() || '#6366f1';
-                var text   = cs.getPropertyValue('--text-color').trim() || '#262730';
-                var bg     = cs.getPropertyValue('--background-color').trim() || '#ffffff';
-                var line   = dark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.12)';
-                var bubble = dark ? 'rgba(255,255,255,0.04)' : '#ffffff';
-                var user   = dark ? 'rgba(99,102,241,0.16)'  : '#eef2ff';
+                var dark = isDark();
+                var line   = dark ? 'rgba(255,255,255,0.16)' : 'rgba(15,23,42,0.12)';
+                var bubble = dark ? 'rgba(255,255,255,0.05)' : '#ffffff';
+                var user   = dark ? 'rgba(99,102,241,0.18)'  : '#eef2ff';
+                var text   = dark ? '#f1f5f9' : '#0f172a';
+                var accent = dark ? '#818cf8' : '#4f46e5';
                 root.style.setProperty('--hr-line', line);
                 root.style.setProperty('--hr-bubble', bubble);
                 root.style.setProperty('--hr-bubble-user', user);
+                root.style.setProperty('--hr-text', text);
                 root.style.setProperty('--hr-accent', accent);
             }
             apply();
+            setTimeout(apply, 50);
+            setTimeout(apply, 400);
             if (window.parent.MutationObserver) {
                 new window.parent.MutationObserver(apply).observe(
                     window.parent.document.documentElement,
-                    { attributes: true, attributeFilter: ['data-theme'] }
+                    { attributes: true, attributeFilter: ['data-theme', 'class'] }
                 );
             }
         })();
@@ -135,28 +153,46 @@ def inject_theme_vars() -> None:
 
 
 def scroll_chat_to_bottom() -> None:
-    """Pin the scrollable chat container to its newest message after a rerun."""
+    """Pin the chat scroll box to its newest message after every rerun.
+
+    Targets Streamlit's fixed-height container (the element whose overflow is
+    auto and that holds the chat messages) and scrolls it fully to the bottom.
+    Runs a few times with small delays so it works even when the chat re-renders
+    after the script is injected.
+    """
     st_html(
         """
         <div id="hr-chat-anchor"></div>
         <script>
         (function () {
-            function scrollDown() {
-                var anchor = window.parent.document.getElementById('hr-chat-anchor');
-                if (!anchor) return;
-                var node = anchor;
+            function findBox(anchor) {
+                // Walk up from the anchor to the nearest scrollable element.
+                var node = anchor.parentElement;
                 while (node) {
-                    if (node.scrollHeight > node.clientHeight + 4 &&
-                        /auto|scroll/.test(window.parent.getComputedStyle(node).overflowY)) {
-                        node.scrollTop = node.scrollHeight;
-                        return;
+                    var style = window.parent.getComputedStyle(node);
+                    if (/auto|scroll/.test(style.overflowY) &&
+                        node.scrollHeight > node.clientHeight + 2) {
+                        return node;
                     }
                     node = node.parentElement;
                 }
+                return null;
             }
-            scrollDown();
-            window.parent.requestAnimationFrame(scrollDown);
-            setTimeout(scrollDown, 60);
+            function scrollDown() {
+                var anchor = window.parent.document.getElementById('hr-chat-anchor');
+                if (!anchor) return;
+                var box = findBox(anchor);
+                if (box) { box.scrollTop = box.scrollHeight; }
+                else {
+                    // Fallback: scroll the last chat message into view.
+                    var msgs = window.parent.document.querySelectorAll(
+                        '[data-testid="stChatMessage"]');
+                    if (msgs.length) {
+                        msgs[msgs.length - 1].scrollIntoView({block: 'end'});
+                    }
+                }
+            }
+            [0, 40, 120, 300].forEach(function (d) { setTimeout(scrollDown, d); });
         })();
         </script>
         """,
