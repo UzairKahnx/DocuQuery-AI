@@ -1,7 +1,7 @@
-"""Generate the sample knowledge-base files for the four supported formats.
+"""Generate the companion sample knowledge-base files.
 
 The PDF sample is the public GIZ / Jordan Ministry of Labour HR Manual for
-Small and Medium-Sized Enterprises (provided in the Book/ folder). The Word,
+Small and Medium-Sized Enterprises and lives in sample_documents/. The Word,
 Markdown, Text and CSV samples are short companion documents written for this
 demo topic. All content is public / fictional - nothing confidential.
 
@@ -11,7 +11,6 @@ Run: python scripts/create_samples.py
 from __future__ import annotations
 
 import csv
-import shutil
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -292,12 +291,9 @@ def main() -> None:
     with (SAMPLES / "leave_entitlements.csv").open("w", encoding="utf-8", newline="") as handle:
         csv.writer(handle).writerows(CSV_ROWS)
 
-    pdf_source = ROOT / "Book" / "giz2019_en_hr-manual-small-and-medium-sized-enterprises.pdf"
-    if pdf_source.exists():
-        shutil.copyfile(pdf_source, SAMPLES / pdf_source.name)
-        print("copied", pdf_source.name)
-    else:
-        print("WARNING: source PDF not found in Book/")
+    pdf_source = SAMPLES / "giz2019_en_hr-manual-small-and-medium-sized-enterprises.pdf"
+    if not pdf_source.exists():
+        print("WARNING: HR Manual PDF not found in sample_documents/")
     print("Sample documents are in", SAMPLES)
 
 

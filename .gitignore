@@ -8,11 +8,3 @@ __pycache__/
 
 # Temporary files
 *_preview.txt
-
-# Build artifacts and LMS-only submission folder (generated locally)
-*.zip
-*.zop
-submission/
-
-# Source book is already copied into sample_documents/
-Book/
