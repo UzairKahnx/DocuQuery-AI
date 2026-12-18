@@ -37,8 +37,6 @@ from rag.config import UPLOAD_DIR  # noqa: E402
 KB_COLUMNS = ["Source file", "Type", "Pages / rows / sections", "Chunks"]
 RETRIEVED_COLUMNS = ["Source file", "Location", "Similarity", "Chunk text"]
 
-CHAT_HEIGHT = 600
-
 EXAMPLES = [
     "How many days of annual leave does an employee get?",
     "What is the maximum length of the probationary period?",
@@ -51,17 +49,6 @@ EXAMPLES = [
 # light and dark mode. No hardcoded light-only backgrounds or text colours.
 THEME_CSS = """
 <style>
-/* Hide the page-level (outer) scrollbar. The chat container keeps its own
-   inner scrollbar, so conversation history remains scrollable. */
-html, body, [data-testid="stAppViewContainer"] {
-    height: 100vh;
-    overflow: hidden;
-}
-[data-testid="stAppViewContainer"] > .main {
-    height: 100vh;
-    overflow: hidden;
-}
-
 .hr-header {
     padding: 1.15rem 1.5rem 1rem;
     border-radius: 0 0 1rem 1rem;
@@ -163,102 +150,6 @@ def inject_theme_vars() -> None:
     )
 
 
-def hide_outer_scrollbar() -> None:
-    """Remove the browser-level scrollbar created by Streamlit's app iframe.
-
-    Streamlit hosts the app in an iframe inside the parent page. CSS injected
-    in the app only affects the iframe's own document, so the parent's scrollbar
-    must be removed from the parent document via JS (st_html can reach it).
-    """
-    st_html(
-        """
-        <script>
-        (function () {
-            var parent = window.parent;
-            var doc = parent.document;
-            function apply() {
-                // Hide scrolling on the host page itself.
-                doc.documentElement.style.overflow = 'hidden';
-                doc.body.style.overflow = 'hidden';
-                doc.documentElement.style.height = '100%';
-                doc.body.style.height = '100%';
-                // Streamlit's app iframe + its wrapper: pin to viewport,
-                // disable scrolling so the outer bar never appears.
-                var frames = doc.querySelectorAll('iframe');
-                frames.forEach(function (f) {
-                    try {
-                        var isApp = (f.src || '').indexOf('streamlit') !== -1 ||
-                                    f.getAttribute('title') === 'Streamlit App';
-                        if (!isApp) return;
-                        f.setAttribute('scrolling', 'no');
-                        f.style.height = '100vh';
-                        f.style.maxHeight = '100vh';
-                        f.style.overflow = 'hidden';
-                        var wrap = f.parentElement;
-                        if (wrap) {
-                            wrap.style.height = '100vh';
-                            wrap.style.maxHeight = '100vh';
-                            wrap.style.overflow = 'hidden';
-                        }
-                    } catch (e) {}
-                });
-            }
-            apply();
-            setTimeout(apply, 60);
-            setTimeout(apply, 300);
-            setTimeout(apply, 1000);
-        })();
-        </script>
-        """,
-        height=0,
-    )
-
-
-def scroll_chat_to_bottom() -> None:
-    """Pin the chat scroll box to its newest message after every rerun.
-
-    Targets Streamlit's fixed-height container (the element whose overflow is
-    auto and that holds the chat messages) and scrolls it fully to the bottom.
-    Runs a few times with small delays so it works even when the chat re-renders
-    after the script is injected.
-    """
-    # Embedding the message count in the HTML makes the content change on every
-    # new message, which re-runs the script without relying on a `key` argument.
-    st_html(
-        f"<!-- hr-scroll-{len(st.session_state.messages)} -->"
-        """
-        <script>
-        (function () {
-            // This script lives in an iframe rendered *inside* the fixed-height
-            // chat container. Starting from the iframe element and walking up
-            // the parent document reliably reaches the scrollable container.
-            function scrollDown() {
-                var frame = window.frameElement;
-                if (!frame) return;
-                var outer = frame.ownerDocument.defaultView;
-                var node = frame;
-                while (node) {
-                    var style = outer.getComputedStyle(node);
-                    if (/auto|scroll/.test(style.overflowY) &&
-                        node.scrollHeight > node.clientHeight + 2) {
-                        node.scrollTop = node.scrollHeight;
-                        return;
-                    }
-                    node = node.parentElement;
-                }
-                var msgs = outer.document.querySelectorAll('[data-testid="stChatMessage"]');
-                if (msgs.length) {
-                    msgs[msgs.length - 1].scrollIntoView({block: 'end'});
-                }
-            }
-            [0, 30, 100, 250, 500].forEach(function (d) { setTimeout(scrollDown, d); });
-        })();
-        </script>
-        """,
-        height=0,
-    )
-
-
 def clean_status(status: str) -> str:
     """Strip the lightweight HTML tags the pipeline uses for line breaks."""
     status = re.sub(r"<br\s*/?>", "\n", status)
@@ -300,7 +191,6 @@ def ingest_uploads(uploads) -> None:
 
 
 st.set_page_config(page_title="HR Policy Assistant", page_icon="📚", layout="wide")
-hide_outer_scrollbar()
 inject_theme_vars()
 st.markdown(THEME_CSS, unsafe_allow_html=True)
 st.markdown(HEADER_HTML, unsafe_allow_html=True)
@@ -355,16 +245,11 @@ with st.sidebar:
 st.subheader("Conversation")
 st.caption("Try: " + " · ".join(f"`{q}`" for q in EXAMPLES[:2]))
 
-with st.container(height=CHAT_HEIGHT):
-    if not st.session_state.messages:
-        st.info("Ask a question above to get started. Answers are drawn only from the indexed HR documents and include source citations.")
-    for message in st.session_state.messages:
-        with st.chat_message(message["role"]):
-            st.markdown(message["content"])
-    # Placed as the LAST child of the scroll container so the helper can locate
-    # it by walking up from its own iframe. This is what makes the newest answer
-    # visible without the user having to scroll.
-    scroll_chat_to_bottom()
+if not st.session_state.messages:
+    st.info("Ask a question above to get started. Answers are drawn only from the indexed HR documents and include source citations.")
+for message in st.session_state.messages:
+    with st.chat_message(message["role"]):
+        st.markdown(message["content"])
 
 question = st.chat_input("Ask a question about the HR documents…")
 if question:
