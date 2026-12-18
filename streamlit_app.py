@@ -37,10 +37,7 @@ from rag.config import UPLOAD_DIR  # noqa: E402
 KB_COLUMNS = ["Source file", "Type", "Pages / rows / sections", "Chunks"]
 RETRIEVED_COLUMNS = ["Source file", "Location", "Similarity", "Chunk text"]
 
-# Chat messages are rendered inside a real Streamlit container with a fixed
-# height. That gives a native scrollbar: older messages scroll up and the newest
-# answer appears at the bottom. (st.container(height=...) needs Streamlit >=1.37.)
-CHAT_HEIGHT = 520
+CHAT_HEIGHT = 560
 
 EXAMPLES = [
     "How many days of annual leave does an employee get?",
@@ -48,6 +45,81 @@ EXAMPLES = [
     "How is overtime on a public holiday paid?",
     "Where are the fire extinguishers and first-aid kits?",
 ]
+
+# --- Polished, professional theme (deep indigo / slate) ----------------------
+THEME_CSS = """
+<style>
+:root {
+    --ink:        #0f172a;
+    --muted:      #64748b;
+    --line:       #e2e8f0;
+    --brand:      #4f46e5;
+    --brand-soft: #eef2ff;
+    --surface:    #ffffff;
+    --page:       #f8fafc;
+}
+.stApp { background: var(--page); }
+
+/* Header band */
+.hr-header {
+    padding: 1.1rem 1.4rem 0.9rem;
+    border-radius: 0 0 1rem 1rem;
+    background: linear-gradient(120deg, #0f172a 0%, #312e81 55%, #4f46e5 100%);
+    color: #fff;
+    margin-bottom: 1.1rem;
+    box-shadow: 0 6px 18px rgba(15,23,42,0.14);
+}
+.hr-header h1 { margin: 0; font-size: 1.5rem; font-weight: 700; letter-spacing: -0.02em; }
+.hr-header p  { margin: 0.35rem 0 0; font-size: 0.86rem; color: #c7d2fe; }
+
+/* Sidebar card */
+section[data-testid="stSidebar"] { background: #0f172a; }
+section[data-testid="stSidebar"] * { color: #e2e8f0; }
+.hr-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 0.85rem;
+    padding: 0.9rem 1rem;
+    margin-bottom: 0.8rem;
+}
+.hr-card h3 { margin: 0 0 0.4rem; font-size: 0.95rem; color: var(--ink); }
+
+/* Chat message bubbles */
+div[data-testid="stChatMessage"] {
+    border-radius: 0.9rem;
+    padding: 0.65rem 0.9rem;
+    margin: 0.4rem 0;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    box-shadow: 0 1px 3px rgba(15,23,42,0.05);
+}
+div[data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-user"]) {
+    background: var(--brand-soft);
+    border-color: #c7d2fe;
+}
+div[data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-assistant"]) {
+    background: var(--surface);
+}
+
+/* Chat input + buttons */
+.stChatInputContainer { padding-top: 0.5rem; }
+.stButton > button {
+    border-radius: 0.55rem;
+    font-weight: 600;
+}
+
+/* Subtle section captions */
+.hr-caption { color: var(--muted); font-size: 0.84rem; }
+</style>
+"""
+
+HEADER_HTML = """
+<div class="hr-header">
+  <h1>HR Policy Assistant</h1>
+  <p>Ask questions about HR policies for small and medium-sized enterprises.
+     Answers come only from the documents in the knowledge base and cite their source.</p>
+</div>
+"""
 
 
 def scroll_chat_to_bottom() -> None:
@@ -120,14 +192,9 @@ def ingest_uploads(uploads) -> None:
     st.session_state.bootstrapped = True
 
 
-st.set_page_config(page_title="HR Policy RAG Assistant", page_icon="📚", layout="wide")
-st.title("HR Policy RAG Assistant")
-st.markdown(
-    "Ask questions about HR policies for small and medium-sized enterprises. "
-    "Answers come **only** from the documents in the knowledge base and cite "
-    "their source. The **HR Manual** is loaded for you on first visit, so you "
-    "can start asking right away - or add your own PDF/Word files below."
-)
+st.set_page_config(page_title="HR Policy Assistant", page_icon="📚", layout="wide")
+st.markdown(THEME_CSS, unsafe_allow_html=True)
+st.markdown(HEADER_HTML, unsafe_allow_html=True)
 
 if "messages" not in st.session_state:
     st.session_state.messages = []
@@ -140,14 +207,15 @@ if "messages" not in st.session_state:
 if not st.session_state.bootstrapped:
     load_samples()
 
-left, right = st.columns([1, 2], gap="large")
-
-with left:
-    st.subheader("1. Knowledge base")
+# ---------------------------------------------------------------------------
+# Sidebar: knowledge base / document management
+# ---------------------------------------------------------------------------
+with st.sidebar:
+    st.markdown("### Knowledge base")
     st.caption("The bundled HR Manual and samples are ready to query.")
 
     uploads = st.file_uploader(
-        "Add your own documents (PDF / DOCX / TXT / MD / CSV)",
+        "Add documents (PDF / DOCX / TXT / MD / CSV)",
         type=["pdf", "docx", "txt", "md", "csv"],
         accept_multiple_files=True,
         help="Uploaded files are indexed into the RAG so you can ask questions about them.",
@@ -159,41 +227,57 @@ with left:
             ingest_uploads(uploads)
             st.rerun()
 
-    st.markdown("**What's in the knowledge base**")
+    st.markdown("**Indexed documents**")
     show_table(pd.DataFrame(st.session_state.kb_table, columns=KB_COLUMNS))
     with st.expander("Indexing status"):
         st.text(st.session_state.kb_status)
 
-with right:
-    st.subheader("2. Ask a question")
-    st.caption("Try: " + " · ".join(f"`{question}`" for question in EXAMPLES[:2]))
+# ---------------------------------------------------------------------------
+# Main: ChatGPT-style conversation
+# ---------------------------------------------------------------------------
+st.subheader("Conversation")
+st.caption("Try: " + " · ".join(f"`{q}`" for q in EXAMPLES[:2]))
 
-    # Real scrollable area: older messages scroll up, newest stays at bottom.
-    with st.container(height=CHAT_HEIGHT):
-        for message in st.session_state.messages:
-            with st.chat_message(message["role"]):
-                st.markdown(message["content"])
-    scroll_chat_to_bottom()
+with st.container(height=CHAT_HEIGHT):
+    if not st.session_state.messages:
+        st.markdown(
+            """
+            <div class="hr-card">
+              <h3>Welcome 👋</h3>
+              <div class="hr-caption">
+                Ask a question above to get started. Answers are drawn only from
+                the indexed HR documents and include source citations.
+              </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    for message in st.session_state.messages:
+        with st.chat_message(message["role"]):
+            st.markdown(message["content"])
+scroll_chat_to_bottom()
 
-    question = st.chat_input("Ask a question about the HR documents")
-    if question:
-        history, hits, status = pipeline.respond(question, st.session_state.messages)
-        st.session_state.messages = history
-        st.session_state.retrieved = hits
-        st.session_state.chat_status = clean_status(status)
-        st.rerun()
+question = st.chat_input("Ask a question about the HR documents…")
+if question:
+    history, hits, status = pipeline.respond(question, st.session_state.messages)
+    st.session_state.messages = history
+    st.session_state.retrieved = hits
+    st.session_state.chat_status = clean_status(status)
+    st.rerun()
 
-    if "chat_status" in st.session_state:
-        st.caption(st.session_state.chat_status)
+if "chat_status" in st.session_state:
+    st.caption(st.session_state.chat_status)
 
+action_col, _ = st.columns([1, 4])
+with action_col:
     if st.button("Clear chat", use_container_width=True):
         st.session_state.messages = []
         st.session_state.retrieved = []
         st.session_state.pop("chat_status", None)
         st.rerun()
 
-    with st.expander("Retrieved source snippets (similarity >= 0.30)", expanded=True):
-        show_table(pd.DataFrame(st.session_state.retrieved, columns=RETRIEVED_COLUMNS))
+with st.expander("Retrieved source snippets (similarity >= 0.30)", expanded=False):
+    show_table(pd.DataFrame(st.session_state.retrieved, columns=RETRIEVED_COLUMNS))
 
 st.markdown(
     "---\n"
