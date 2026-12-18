@@ -51,6 +51,17 @@ EXAMPLES = [
 # light and dark mode. No hardcoded light-only backgrounds or text colours.
 THEME_CSS = """
 <style>
+/* Hide the page-level (outer) scrollbar. The chat container keeps its own
+   inner scrollbar, so conversation history remains scrollable. */
+html, body, [data-testid="stAppViewContainer"] {
+    height: 100vh;
+    overflow: hidden;
+}
+[data-testid="stAppViewContainer"] > .main {
+    height: 100vh;
+    overflow: hidden;
+}
+
 .hr-header {
     padding: 1.15rem 1.5rem 1rem;
     border-radius: 0 0 1rem 1rem;
