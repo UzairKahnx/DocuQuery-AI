@@ -77,13 +77,12 @@ def ingest_uploaded(uploads) -> tuple[str, list[list[str]]]:
 
 def retrieved_table(hits: list[dict]) -> list[list[str]]:
     rows = []
-    for number, hit in enumerate(hits, start=1):
+    for hit in hits:
         text = " ".join(hit["text"].split())
         if len(text) > 600:
             text = text[:597] + "..."
         rows.append(
             [
-                str(number),
                 hit["source"],
                 hit["location"],
                 f"{hit['similarity']:.2f}",

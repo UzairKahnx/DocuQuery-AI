@@ -34,7 +34,30 @@ from rag import pipeline  # noqa: E402
 from rag.config import UPLOAD_DIR  # noqa: E402
 
 KB_COLUMNS = ["Source file", "Type", "Pages / rows / sections", "Chunks"]
-RETRIEVED_COLUMNS = ["#", "Source file", "Location", "Similarity", "Chunk text"]
+RETRIEVED_COLUMNS = ["Source file", "Location", "Similarity", "Chunk text"]
+
+# Fixed-height, scrollable chat area: older messages stay above, the latest
+# answer is always visible at the bottom. The inner container scrolls and a
+# small script keeps it pinned to the newest message.
+CHAT_CSS = """
+<style>
+div.hr-chat-scroll {
+    max-height: 520px;
+    overflow-y: auto;
+    border: 1px solid rgba(120,120,120,0.25);
+    border-radius: 0.6rem;
+    padding: 0.6rem 0.9rem;
+    margin-bottom: 0.6rem;
+    background: rgba(127,127,127,0.04);
+}
+</style>
+<script>
+function scrollHrChat() {
+    var el = window.parent.document.querySelector('.hr-chat-scroll');
+    if (el) { el.scrollTop = el.scrollHeight; }
+}
+</script>
+"""
 
 EXAMPLES = [
     "How many days of annual leave does an employee get?",
@@ -85,6 +108,7 @@ def ingest_uploads(uploads) -> None:
 
 
 st.set_page_config(page_title="HR Policy RAG Assistant", page_icon="📚", layout="wide")
+st.markdown(CHAT_CSS, unsafe_allow_html=True)
 st.title("HR Policy RAG Assistant")
 st.markdown(
     "Ask questions about HR policies for small and medium-sized enterprises. "
@@ -132,9 +156,16 @@ with right:
     st.subheader("2. Ask a question")
     st.caption("Try: " + " · ".join(f"`{question}`" for question in EXAMPLES[:2]))
 
+    st.markdown('<div class="hr-chat-scroll">', unsafe_allow_html=True)
     for message in st.session_state.messages:
         with st.chat_message(message["role"]):
             st.markdown(message["content"])
+    st.markdown("</div>", unsafe_allow_html=True)
+    # Pin the view to the newest message on every rerun.
+    st.markdown(
+        "<script>scrollHrChat();</script>",
+        unsafe_allow_html=True,
+    )
 
     question = st.chat_input("Ask a question about the HR documents")
     if question:
@@ -153,7 +184,7 @@ with right:
         st.session_state.pop("chat_status", None)
         st.rerun()
 
-    with st.expander("Retrieved chunks (top-k, similarity >= 0.30)", expanded=True):
+    with st.expander("Retrieved source snippets (similarity >= 0.30)", expanded=True):
         show_table(pd.DataFrame(st.session_state.retrieved, columns=RETRIEVED_COLUMNS))
 
 st.markdown(
