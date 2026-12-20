@@ -27,8 +27,8 @@ CHUNK_SIZE = int(os.getenv("CHUNK_SIZE", "900"))       # characters (target 500-
 CHUNK_OVERLAP = int(os.getenv("CHUNK_OVERLAP", "120"))  # small overlap
 
 # Retrieval
-TOP_K = int(os.getenv("TOP_K", "4"))
-MIN_SIMILARITY = float(os.getenv("MIN_SIMILARITY", "0.30"))  # cosine similarity gate
+TOP_K = int(os.getenv("TOP_K", "8"))
+MIN_SIMILARITY = float(os.getenv("MIN_SIMILARITY", "0.25"))  # cosine similarity gate
 
 # LLM - key comes from Streamlit Secrets / local environment
 LLM_PROVIDER = os.getenv("LLM_PROVIDER", "groq").lower()

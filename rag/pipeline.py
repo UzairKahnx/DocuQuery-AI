@@ -9,8 +9,8 @@ from . import llm, retrieval, safety, vectordb
 from .config import SAMPLE_DIR, UPLOAD_DIR
 
 NO_ANSWER = (
-    "I don't know - I couldn't find the answer in the documents. "
-    "Try asking about a topic covered by the uploaded files."
+    "I don't know - this is not covered in the uploaded document. "
+    "Try rephrasing your question or asking about a different topic in the document."
 )
 
 
@@ -127,8 +127,7 @@ def respond(question: str, history: list[dict] | None) -> tuple[list[dict], list
         return (
             history,
             table,
-            "⚠️ No chunk passed the similarity threshold - the assistant said it "
-            "couldn't find the answer in the documents.",
+            "⚠️ No relevant passage was found in the uploaded document for your question.",
         )
 
     # 3) Generate a grounded, cited answer with the LLM.

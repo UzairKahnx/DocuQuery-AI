@@ -10,9 +10,9 @@ from .vectordb import get_collection, total_chunks
 def retrieve(query: str, top_k: int = TOP_K) -> list[dict]:
     """Return the most similar chunks above the similarity threshold.
 
-    Similarity is cosine-based (1 - Chroma distance).  An empty list means
-    "nothing similar enough", which the pipeline turns into an explicit
-    "couldn't find the answer in the documents" response.
+    Similarity is cosine-based (1 - Chroma distance).  When nothing clears the
+    gate we fall back to the top-3 closest chunks so the assistant can still
+    attempt a best-effort answer instead of a hard dead end.
     """
     if not query.strip() or total_chunks() == 0:
         return []
@@ -38,6 +38,20 @@ def retrieve(query: str, top_k: int = TOP_K) -> list[dict]:
                     "source": metadata.get("source", "unknown"),
                     "location": metadata.get("location", "unknown"),
                     "similarity": similarity,
+                }
+            )
+
+    # Fallback: if nothing passed the gate, still surface the closest chunks.
+    if not hits and result["documents"]:
+        for document, metadata, distance in zip(
+            result["documents"][0], result["metadatas"][0], result["distances"][0]
+        )[:3]:
+            hits.append(
+                {
+                    "text": document,
+                    "source": metadata.get("source", "unknown"),
+                    "location": metadata.get("location", "unknown"),
+                    "similarity": 1.0 - float(distance),
                 }
             )
     return hits
