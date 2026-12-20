@@ -29,14 +29,56 @@ Rules you must follow:
 9. Be precise. Attribute claims with wording such as "According to the documents" or "The policy states". Avoid absolute claims not supported by the text."""
 
 
+def _clean_text(text: str) -> str:
+    """Strip markdown noise and normalize whitespace for clean presentation."""
+    text = re.sub(r"[#*`_]+", "", str(text))
+    text = text.replace("\n", " ")
+    text = re.sub(r"\s{2,}", " ", text).strip()
+    return text
+
+
+def _csv_to_prose(text: str) -> str:
+    """Turn CSV-style ``field: value; field: value`` records into natural prose."""
+    parts = [p.strip() for p in str(text).split(";") if p.strip()]
+    if len(parts) < 2 or not any(":" in p for p in parts):
+        return _clean_text(text)
+    phrases = []
+    for part in parts:
+        if ":" in part:
+            key, value = part.split(":", 1)
+            key = re.sub(r"[\[\]]", "", key).strip().replace("_", " ")
+            phrases.append(f"{key} is {value.strip()}")
+        else:
+            phrases.append(part)
+    return "; ".join(phrases)
+
+
 def build_context(chunks: list[dict]) -> str:
+    """Build clean, synthesized context from retrieved chunks.
+
+    Raw chunk text is cleaned and presented as professional prose with a
+    single source citation per chunk. No raw data dumps or metadata noise.
+    """
+    if not chunks:
+        return ""
+
+    # Prefer chunks from a single source document to avoid cross-document
+    # contamination. If multiple documents are present, keep only the most
+    # frequent source (the document the question is most likely about).
+    from collections import Counter
+
+    sources = [c.get("source", "unknown") for c in chunks]
+    top_source = Counter(sources).most_common(1)[0][0]
+    primary = [c for c in chunks if c.get("source") == top_source]
+
     parts = []
-    for index, chunk in enumerate(chunks, start=1):
-        parts.append(
-            f"[Chunk {index}] Source: {chunk['source']} | Location: {chunk['location']} "
-            f"| Similarity: {chunk['similarity']:.2f}\n{chunk['text']}"
-        )
-    return "\n\n".join(parts)
+    for chunk in primary[:4]:
+        text = _clean_text(chunk["text"])
+        text = _csv_to_prose(text)
+        citation = f"[{chunk.get('source', 'unknown')}, {chunk.get('location', 'unknown')}]"
+        parts.append(f"{text} {citation}")
+
+    return " ".join(parts)
 
 
 def build_messages(question: str, chunks: list[dict]) -> list[dict]:
@@ -93,11 +135,11 @@ def _call_gemini(messages: list[dict]) -> str:
     )
     with urllib.request.urlopen(request, timeout=60) as response:
         body = json.loads(response.read().decode("utf-8"))
-    return body["candidates"][0]["content"]["parts"][0]["text"].strip()
+    return body["candidates"][0]["content"]["parts"][0].text.strip()
 
 
 def _citation(chunk: dict) -> str:
-    return f"[{chunk['source']}, {chunk['location']}]"
+    return f"[{chunk.get('source', 'unknown')}, {chunk.get('location', 'unknown')}]"
 
 
 def _csv_fields(text: str) -> dict[str, str] | None:
@@ -114,7 +156,6 @@ def _csv_fields(text: str) -> dict[str, str] | None:
             fields[key] = value.strip()
             last_key = key
         elif last_key:
-            # A fragment without a colon continues the previous field.
             fields[last_key] += "; " + part
     return fields or None
 
@@ -124,32 +165,12 @@ def _sentence_case(text: str) -> str:
     return text[:1].upper() + text[1:] + "." if text else text
 
 
-def _best_sentence(text: str, keywords: list[str]) -> str:
-    """Pick the most question-relevant clean sentence from prose text."""
-    body = re.sub(r"[#*`]", "", str(text).replace("\n", " "))
-    body = re.sub(r"\s{2,}", " ", body).strip()
-    sentences = [
-        sentence.strip()
-        for sentence in re.split(r"(?<=[.!?])\s+", body)
-        if len(sentence.strip()) > 12
-    ]
-    if not sentences:
-        sentences = [body]
-    ranked = sorted(
-        sentences,
-        key=lambda sentence: sum(word in sentence.lower() for word in keywords),
-        reverse=True,
-    )
-    return _sentence_case(ranked[0])
-
-
 def _extractive_fallback(question: str, chunks: list[dict]) -> str:
     """Offline demo mode: a clear, professional answer with brief discussion.
 
     Used only when no API key is configured. Rather than dumping raw retrieved
-    text (e.g. a semicolon-separated CSV row), it reads like a real answer:
-    a direct reply, a short discussion of the key point, and clean citations.
-    Deployments with an API key use the real LLM instead.
+    text, it synthesises the single most relevant chunk into a clean answer
+    with a proper citation.
     """
     if not chunks:
         return (
@@ -163,44 +184,38 @@ def _extractive_fallback(question: str, chunks: list[dict]) -> str:
         if len(word.strip("?.!,:;")) > 3
     ]
 
+    # Use the single best (first) chunk - already sorted by relevance.
     best = chunks[0]
-    statement = ""
-    discussion = ""
-    discussion_cite = ""
+    raw = best["text"]
 
-    fields = _csv_fields(best["text"])
+    # Build a clean statement.
+    fields = _csv_fields(raw)
     if fields:
-        # Build a concise, natural statement from the most useful fields.
         entitlement = fields.get("entitlement", "").rstrip(".;")
         pay = fields.get("pay", "").rstrip(".;")
         notes = fields.get("notes", "").rstrip(".;")
         if entitlement:
-            statement = f"Employees are entitled to {entitlement}"
+            statement = f"According to the documents, employees are entitled to {entitlement}"
         if pay:
-            statement += (", with " + pay) if statement else ("The pay is " + pay)
-        if statement:
-            statement = _sentence_case(statement) + f" {_citation(best)}"
+            statement = (statement + f", with {pay}" if statement else f"According to the documents, the pay is {pay}")
+        statement = _sentence_case(statement)
         if notes:
-            discussion = _sentence_case(notes)
-            discussion_cite = _citation(best)
+            statement += f" {_sentence_case(notes)}"
     else:
-        statement = f"{_best_sentence(best['text'], keywords)} {_citation(best)}"
+        statement = _clean_text(raw)
+        if not statement.endswith((".", "!", "?")):
+            statement += "."
 
-    # A second source can add a short, clearly attributed discussion point.
+    answer = f"{statement} {_citation(best)}"
+
+    # Add one clearly attributed detail from a second chunk if it adds value.
     if len(chunks) > 1:
-        extra = _best_sentence(chunks[1]["text"], keywords)
-        if extra.lower() not in statement.lower():
-            discussion = extra
-            discussion_cite = _citation(chunks[1])
-
-    # Lead with a conservative attribution rather than an absolute claim.
-    lead = "According to the documents, "
-    answer = lead + statement[0].lower() + statement[1:]
-    if discussion:
-        answer += (
-            f". Additionally, {discussion[0].lower() + discussion[1:]} "
-            f"{discussion_cite}"
-        )
+        extra_raw = _clean_text(chunks[1]["text"])
+        extra_raw = _csv_to_prose(extra_raw)
+        if extra_raw and extra_raw.lower() not in statement.lower():
+            if not extra_raw.endswith((".", "!", "?")):
+                extra_raw += "."
+            answer += f" The documents also note that {extra_raw[0].lower() + extra_raw[1:]} {_citation(chunks[1])}"
 
     return answer
 
