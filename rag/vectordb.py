@@ -7,13 +7,12 @@ read-only hosts such as Streamlit Cloud the app falls back to an in-memory
 
 from __future__ import annotations
 
-import shutil
 from pathlib import Path
 
 import chromadb
 
 from .chunking import chunk_records, file_fingerprint
-from .config import CHROMA_DIR, COLLECTION_NAME
+from .config import COLLECTION_NAME
 from .embeddings import embed_texts
 from .loaders import load_file
 
@@ -21,27 +20,20 @@ _client = None
 _collection = None
 
 
-def _persist_dir_writable() -> bool:
-    """Return True only if ChromaDB can actually write to the persist dir."""
-    try:
-        CHROMA_DIR.mkdir(parents=True, exist_ok=True)
-        probe = CHROMA_DIR / ".write_test"
-        probe.write_text("ok", encoding="utf-8")
-        probe.unlink()
-        return True
-    except Exception:
-        return False
-
-
 def get_client():
-    """Return a singleton client: persistent when possible, ephemeral otherwise."""
+    """Return a singleton ChromaDB client.
+
+    Tries ``chromadb.Client()`` (pure in-memory, no filesystem) first - this
+    is the most compatible option on hosts like Streamlit Cloud where SQLite
+    persistence can be restricted. Falls back to ``PersistentClient`` when a
+    writable directory is available.
+    """
     global _client
     if _client is None:
-        if _persist_dir_writable():
+        try:
+            _client = chromadb.Client()
+        except Exception:
             _client = chromadb.PersistentClient(path=str(CHROMA_DIR))
-        else:
-            # Streamlit Cloud and other read-only filesystems.
-            _client = chromadb.EphemeralClient()
     return _client
 
 
@@ -60,25 +52,21 @@ def get_collection():
     except Exception:
         pass
 
-    # ChromaDB 1.x uses `configuration`; older versions use `metadata`.
-    # Embeddings are L2-normalised, so the default distance works equally well
-    # even if neither custom-space option is accepted by the host.
-    attempts = (
+    # Embeddings are L2-normalised, so the default distance metric gives the
+    # same ranking as cosine similarity. Try creating with no config first
+    # (most compatible), then progressively more specific options.
+    for options in (
+        {},
         {"configuration": {"hnsw": {"space": "cosine"}}},
         {"metadata": {"hnsw:space": "cosine"}},
-        {},
-    )
-    modern_error = None
-    for options in attempts:
+    ):
         try:
-            _collection = client.get_or_create_collection(
-                name=COLLECTION_NAME, **options
-            )
+            _collection = client.create_collection(name=COLLECTION_NAME, **options)
             return _collection
-        except Exception as exc:
-            if modern_error is None:
-                modern_error = exc
-    raise modern_error
+        except Exception:
+            continue
+
+    raise RuntimeError(f"Could not create ChromaDB collection '{COLLECTION_NAME}'")
 
 
 def _all_metadata() -> list[dict]:
@@ -189,10 +177,4 @@ def clear_knowledge_base() -> None:
     except Exception:
         pass
     _collection = None
-
-    # Only touch the filesystem when it is actually writable.
-    if _persist_dir_writable():
-        _client = None
-        if CHROMA_DIR.exists():
-            shutil.rmtree(CHROMA_DIR, ignore_errors=True)
-        CHROMA_DIR.mkdir(parents=True, exist_ok=True)
+    _client = None  # force a fresh client next time
