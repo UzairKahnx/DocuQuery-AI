@@ -42,10 +42,15 @@ def retrieve(query: str, top_k: int = TOP_K) -> list[dict]:
             )
 
     # Fallback: if nothing passed the gate, still surface the closest chunks.
-    if not hits and result["documents"]:
-        for document, metadata, distance in zip(
-            result["documents"][0], result["metadatas"][0], result["distances"][0]
-        )[:3]:
+    if not hits and result.get("documents") and result["documents"][0]:
+        zipped = list(
+            zip(
+                result["documents"][0],
+                result["metadatas"][0],
+                result["distances"][0],
+            )
+        )
+        for document, metadata, distance in zipped[:3]:
             hits.append(
                 {
                     "text": document,
