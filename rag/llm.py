@@ -19,7 +19,7 @@ Do not use outside knowledge, general assumptions, or training data.
 
 Rules you must follow:
 1. If the answer is not clearly present in the CONTEXT, say: "I don't know - this is not covered in the uploaded document."
-2. Cite the source for every factual claim, using the file name and page/row/line, e.g. [report.pdf, page 41].
+2. Cite the source once per answer, using the file name and page/row/line, e.g. [report.pdf, page 41].
 3. Give a complete, direct answer first, then add a brief explanation or relevant detail. Aim for 2-6 sentences or 3-5 short bullet points when the topic needs it. No empty greetings or filler.
 4. Never invent numbers, dates, names, policies, or article numbers that are not in the CONTEXT.
 5. If the CONTEXT conflicts with itself, say so briefly and cite both sources.
@@ -33,8 +33,7 @@ def _clean_text(text: str) -> str:
     """Strip markdown noise and normalize whitespace for clean presentation."""
     text = re.sub(r"[#*`_]+", "", str(text))
     text = text.replace("\n", " ")
-    text = re.sub(r"\s{2,}", " ", text).strip()
-    return text
+    return re.sub(r"\s{2,}", " ", text).strip()
 
 
 def _csv_to_prose(text: str) -> str:
@@ -56,29 +55,28 @@ def _csv_to_prose(text: str) -> str:
 def build_context(chunks: list[dict]) -> str:
     """Build clean, synthesized context from retrieved chunks.
 
-    Raw chunk text is cleaned and presented as professional prose with a
-    single source citation per chunk. No raw data dumps or metadata noise.
+    All chunks come from a single source document (enforced in retrieval).
+    Raw text is cleaned and CSV-style records are converted to prose.
+    One citation is placed at the end of the synthesized block.
     """
     if not chunks:
         return ""
 
-    # Prefer chunks from a single source document to avoid cross-document
-    # contamination. If multiple documents are present, keep only the most
-    # frequent source (the document the question is most likely about).
-    from collections import Counter
-
-    sources = [c.get("source", "unknown") for c in chunks]
-    top_source = Counter(sources).most_common(1)[0][0]
-    primary = [c for c in chunks if c.get("source") == top_source]
-
-    parts = []
-    for chunk in primary[:4]:
+    texts = []
+    for chunk in chunks[:5]:
         text = _clean_text(chunk["text"])
         text = _csv_to_prose(text)
-        citation = f"[{chunk.get('source', 'unknown')}, {chunk.get('location', 'unknown')}]"
-        parts.append(f"{text} {citation}")
+        if text:
+            texts.append(text)
 
-    return " ".join(parts)
+    if not texts:
+        return ""
+
+    source = chunks[0].get("source", "unknown")
+    location = chunks[0].get("location", "unknown")
+    citation = f"[{source}, {location}]"
+
+    return " ".join(texts) + f" {citation}"
 
 
 def build_messages(question: str, chunks: list[dict]) -> list[dict]:
@@ -138,39 +136,11 @@ def _call_gemini(messages: list[dict]) -> str:
     return body["candidates"][0]["content"]["parts"][0].text.strip()
 
 
-def _citation(chunk: dict) -> str:
-    return f"[{chunk.get('source', 'unknown')}, {chunk.get('location', 'unknown')}]"
-
-
-def _csv_fields(text: str) -> dict[str, str] | None:
-    """Return {field: value} if the text looks like a CSV row record."""
-    parts = [part.strip() for part in str(text).split(";") if part.strip()]
-    if len(parts) < 2 or not any(":" in part for part in parts):
-        return None
-    fields: dict[str, str] = {}
-    last_key: str | None = None
-    for part in parts:
-        if ":" in part:
-            key, value = part.split(":", 1)
-            key = re.sub(r"[\[\]]", "", key).strip().replace("_", " ").lower()
-            fields[key] = value.strip()
-            last_key = key
-        elif last_key:
-            fields[last_key] += "; " + part
-    return fields or None
-
-
-def _sentence_case(text: str) -> str:
-    text = text.strip().rstrip(".;")
-    return text[:1].upper() + text[1:] + "." if text else text
-
-
 def _extractive_fallback(question: str, chunks: list[dict]) -> str:
     """Offline demo mode: a clear, professional answer with brief discussion.
 
-    Used only when no API key is configured. Rather than dumping raw retrieved
-    text, it synthesises the single most relevant chunk into a clean answer
-    with a proper citation.
+    Used only when no API key is configured. Synthesises the most relevant
+    chunk into clean prose with a single citation. No raw text dumps.
     """
     if not chunks:
         return (
@@ -184,38 +154,33 @@ def _extractive_fallback(question: str, chunks: list[dict]) -> str:
         if len(word.strip("?.!,:;")) > 3
     ]
 
-    # Use the single best (first) chunk - already sorted by relevance.
     best = chunks[0]
-    raw = best["text"]
+    raw = _clean_text(best["text"])
+    raw = _csv_to_prose(raw)
 
-    # Build a clean statement.
-    fields = _csv_fields(raw)
-    if fields:
-        entitlement = fields.get("entitlement", "").rstrip(".;")
-        pay = fields.get("pay", "").rstrip(".;")
-        notes = fields.get("notes", "").rstrip(".;")
-        if entitlement:
-            statement = f"According to the documents, employees are entitled to {entitlement}"
-        if pay:
-            statement = (statement + f", with {pay}" if statement else f"According to the documents, the pay is {pay}")
-        statement = _sentence_case(statement)
-        if notes:
-            statement += f" {_sentence_case(notes)}"
-    else:
-        statement = _clean_text(raw)
-        if not statement.endswith((".", "!", "?")):
-            statement += "."
+    citation = f"[{best.get('source', 'unknown')}, {best.get('location', 'unknown')}]"
 
-    answer = f"{statement} {_citation(best)}"
+    # Build a complete sentence from the most relevant chunk.
+    if not raw:
+        return f"I don't know - this is not covered in the documents. {citation}"
+
+    if not raw.endswith((".", "!", "?")):
+        raw += "."
+
+    answer = f"According to the documents, {raw[0].lower() + raw[1:]} {citation}"
 
     # Add one clearly attributed detail from a second chunk if it adds value.
     if len(chunks) > 1:
-        extra_raw = _clean_text(chunks[1]["text"])
-        extra_raw = _csv_to_prose(extra_raw)
-        if extra_raw and extra_raw.lower() not in statement.lower():
-            if not extra_raw.endswith((".", "!", "?")):
-                extra_raw += "."
-            answer += f" The documents also note that {extra_raw[0].lower() + extra_raw[1:]} {_citation(chunks[1])}"
+        extra = _clean_text(chunks[1]["text"])
+        extra = _csv_to_prose(extra)
+        if extra and extra.lower() not in raw.lower():
+            if not extra.endswith((".", "!", "?")):
+                extra += "."
+            answer += (
+                f" Additionally, {extra[0].lower() + extra[1:]} "
+                f"[{chunks[1].get('source', 'unknown')}, "
+                f"{chunks[1].get('location', 'unknown')}]"
+            )
 
     return answer
 
