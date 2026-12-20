@@ -1,91 +1,83 @@
-"""ChromaDB collection with idempotent file ingestion.
+"""In-memory vector store with idempotent file ingestion.
 
-On a normal machine the collection is persisted under ``data/chroma``. On
-read-only hosts such as Streamlit Cloud the app falls back to an in-memory
-(Ephemeral) client, which keeps the app fully functional for the session.
+Replaces ChromaDB with a lightweight numpy-based cosine-similarity store.
+Works on any host - including read-only filesystems like Streamlit Cloud -
+because nothing is persisted to disk between sessions.
+
+The public surface (``get_collection``, ``total_chunks``, ``ingest_file``,
+``knowledge_base_table``, ``clear_knowledge_base``) is unchanged so the rest
+of the app keeps working without modification.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
 
-import chromadb
+import numpy as np
 
 from .chunking import chunk_records, file_fingerprint
 from .config import COLLECTION_NAME
 from .embeddings import embed_texts
 from .loaders import load_file
 
-_client = None
-_collection = None
+
+class Collection:
+    """In-memory collection with a Chroma-compatible ``query`` surface."""
+
+    def __init__(self, name: str):
+        self.name = name
+        self._ids: list[str] = []
+        self._documents: list[str] = []
+        self._metadatas: list[dict] = []
+        self._embeddings: list[np.ndarray] = []
+
+    def count(self) -> int:
+        return len(self._ids)
+
+    def add(self, ids, documents, metadatas, embeddings) -> None:
+        self._ids.extend(ids)
+        self._documents.extend(documents)
+        self._metadatas.extend(metadatas)
+        self._embeddings.extend([np.asarray(e, dtype="float32") for e in embeddings])
+
+    def query(self, query_embeddings, n_results: int, include: list[str]) -> dict:
+        """Chroma-compatible query: returns ``documents``, ``metadatas``, ``distances``.
+
+        Embeddings are L2-normalised by the encoder, so the dot product equals
+        cosine similarity and ``distance = 1 - similarity``.
+        """
+        if not self._ids:
+            return {"documents": [[]], "metadatas": [[]]}
+
+        query_vec = np.asarray(query_embeddings[0], dtype="float32")
+        matrix = np.stack(self._embeddings)
+        sims = matrix @ query_vec  # cosine similarity
+        order = np.argsort(-sims)[: min(n_results, len(self._ids))]
+
+        documents = [[self._documents[i] for i in order]]
+        metadatas = [[self._metadatas[i] for i in order]]
+        distances = [[1.0 - float(sims[i]) for i in order]]
+        return {"documents": documents, "metadatas": metadatas, "distances": distances}
 
 
-def get_client():
-    """Return a singleton ChromaDB client.
-
-    Tries ``chromadb.Client()`` (pure in-memory, no filesystem) first - this
-    is the most compatible option on hosts like Streamlit Cloud where SQLite
-    persistence can be restricted. Falls back to ``PersistentClient`` when a
-    writable directory is available.
-    """
-    global _client
-    if _client is None:
-        try:
-            _client = chromadb.Client()
-        except Exception:
-            _client = chromadb.PersistentClient(path=str(CHROMA_DIR))
-    return _client
+_collection: Collection | None = None
 
 
-def get_collection():
-    """Open (or create) the cosine-similarity collection."""
+def get_collection() -> Collection:
     global _collection
-    if _collection is not None:
-        return _collection
-
-    client = get_client()
-
-    # Prefer an existing collection - its configuration is already correct.
-    try:
-        _collection = client.get_collection(name=COLLECTION_NAME)
-        return _collection
-    except Exception:
-        pass
-
-    # Embeddings are L2-normalised, so the default distance metric gives the
-    # same ranking as cosine similarity. Try creating with no config first
-    # (most compatible), then progressively more specific options.
-    for options in (
-        {},
-        {"configuration": {"hnsw": {"space": "cosine"}}},
-        {"metadata": {"hnsw:space": "cosine"}},
-    ):
-        try:
-            _collection = client.create_collection(name=COLLECTION_NAME, **options)
-            return _collection
-        except Exception:
-            continue
-
-    raise RuntimeError(f"Could not create ChromaDB collection '{COLLECTION_NAME}'")
+    if _collection is None:
+        _collection = Collection(COLLECTION_NAME)
+    return _collection
 
 
-def _all_metadata() -> list[dict]:
-    data = get_collection().get(include=["metadatas"])
-    return list(data.get("metadatas") or [])
-
-
-def ingested_hashes() -> set[str]:
-    return {meta.get("file_hash", "") for meta in _all_metadata()}
-
-
-def is_ingested(file_hash: str) -> bool:
-    return file_hash in ingested_hashes()
+def total_chunks() -> int:
+    return get_collection().count()
 
 
 def knowledge_base_table() -> list[list[str]]:
     """One row per ingested file, suitable for a Streamlit dataframe."""
     groups: dict[str, dict] = {}
-    for meta in _all_metadata():
+    for meta in get_collection()._metadatas:
         key = meta.get("file_hash", "")
         if key not in groups:
             groups[key] = {
@@ -110,14 +102,18 @@ def knowledge_base_table() -> list[list[str]]:
     return sorted(rows, key=lambda row: row[0].lower())
 
 
-def total_chunks() -> int:
-    return get_collection().count()
+def ingested_hashes() -> set[str]:
+    return {m.get("file_hash", "") for m in get_collection()._metadatas}
+
+
+def is_ingested(file_hash: str) -> bool:
+    return file_hash in ingested_hashes()
 
 
 def ingest_file(path: str | Path, force: bool = False) -> dict:
     """Load -> chunk -> embed -> store one file.
 
-    The SHA-256 fingerprint is stored with every chunk.  Re-uploading the same
+    The SHA-256 fingerprint is stored with every chunk. Re-uploading the same
     file is detected and skipped, so no duplicates are created.
     """
     path = Path(path)
@@ -152,13 +148,11 @@ def ingest_file(path: str | Path, force: bool = False) -> dict:
         }
 
     vectors = embed_texts([chunk["text"] for chunk in chunks])
-    collection = get_collection()
-    # Deterministic ids make a second add harmless even without the hash check.
-    collection.upsert(
+    get_collection().add(
         ids=[chunk["id"] for chunk in chunks],
         documents=[chunk["text"] for chunk in chunks],
-        embeddings=vectors,
         metadatas=[chunk["metadata"] for chunk in chunks],
+        embeddings=vectors,
     )
     return {
         "status": "ingested",
@@ -170,11 +164,6 @@ def ingest_file(path: str | Path, force: bool = False) -> dict:
 
 
 def clear_knowledge_base() -> None:
-    """Delete the collection so the app can be reset (used by tests / UI)."""
-    global _client, _collection
-    try:
-        get_client().delete_collection(COLLECTION_NAME)
-    except Exception:
-        pass
+    """Reset the in-memory collection (used by tests / UI)."""
+    global _collection
     _collection = None
-    _client = None  # force a fresh client next time
