@@ -56,6 +56,9 @@ THEME_CSS = """
     color: #ffffff;
     margin-bottom: 1rem;
     box-shadow: 0 6px 18px rgba(15,23,42,0.18);
+    position: sticky;
+    top: 0;
+    z-index: 50;
 }
 .dq-header h1 { margin: 0; font-size: 1.55rem; font-weight: 700; letter-spacing: -0.02em; color: #ffffff; }
 .dq-header p  { margin: 0.4rem 0 0; font-size: 0.86rem; color: #c7d2fe; }
