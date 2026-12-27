@@ -129,8 +129,14 @@ def respond(question: str, history: list[dict] | None) -> tuple[list[dict], list
 
     history.append({"role": "assistant", "content": answer})
     shown_mode = mode if mode.startswith("llm:") else "offline extractive (no API key set)"
-    status = (
-        f"✅ Answered from {len(hits)} retrieved chunk(s). Mode: <code>{shown_mode}</code>. "
-        f"Top similarity: {hits[0]['similarity']:.2f}."
-    )
+    if hits:
+        status = (
+            f"✅ Answered from {len(hits)} retrieved chunk(s). Mode: <code>{shown_mode}</code>. "
+            f"Top similarity: {hits[0]['similarity']:.2f}."
+        )
+    else:
+        status = (
+            f"ℹ️ {len(hits)} retrieved chunk(s). Mode: <code>{shown_mode}</code>. "
+            f"No document loaded — answering about DocuQuery AI itself."
+        )
     return history, table, status
