@@ -8,12 +8,6 @@ from pathlib import Path
 from . import llm, retrieval, safety, vectordb
 from .config import SAMPLE_DIR, UPLOAD_DIR
 
-NO_ANSWER = (
-    "I don't know - this is not covered in the uploaded document. "
-    "Try rephrasing your question or asking about a different topic in the document."
-)
-
-
 def bootstrap_status() -> tuple[list[list[str]], str]:
     """Load the bundled sample documents on first launch, then show the KB."""
     messages = []
@@ -122,15 +116,9 @@ def respond(question: str, history: list[dict] | None) -> tuple[list[dict], list
     hits = retrieval.retrieve(question)
     table = retrieved_table(hits)
 
-    if not hits:
-        history.append({"role": "assistant", "content": NO_ANSWER})
-        return (
-            history,
-            table,
-            "⚠️ No relevant passage was found in the uploaded document for your question.",
-        )
-
     # 3) Generate a grounded, cited answer with the LLM.
+    # When no documents are loaded (no hits), llm.answer() answers about
+    # DocuQuery AI itself using the ABOUT_PROMPT.
     generated, mode = llm.answer(question, hits, history=history)
 
     # 4) Screen the generated answer before showing it.

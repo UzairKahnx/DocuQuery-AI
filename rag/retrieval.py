@@ -1,13 +1,11 @@
-"""Top-k semantic retrieval with single-document focus.
+"""Top-k semantic retrieval across multiple documents.
 
-Retrieves the most relevant chunks, then enforces single-document focus so the
-assistant never mixes information from two different uploaded files in one
-answer.
+Retrieves the most relevant chunks from ALL loaded documents. Results are
+sorted by similarity so the most relevant passages come first, regardless of
+which document they came from.
 """
 
 from __future__ import annotations
-
-from collections import Counter
 
 from .config import MIN_SIMILARITY, TOP_K
 from .embeddings import embed_texts
@@ -19,8 +17,7 @@ def retrieve(query: str, top_k: int = TOP_K) -> list[dict]:
 
     Similarity is cosine-based. When nothing clears the gate we fall back to
     the top-3 closest chunks so the assistant can still attempt an answer.
-    All returned chunks come from a SINGLE source document to avoid mixing
-    unrelated files in one answer.
+    Chunks may come from multiple loaded documents.
     """
     if not query.strip() or total_chunks() == 0:
         return []
@@ -54,12 +51,5 @@ def retrieve(query: str, top_k: int = TOP_K) -> list[dict]:
     # Fallback: if nothing passed the gate, surface the closest chunks.
     if not hits and raw_hits:
         hits = raw_hits[:3]
-
-    # Enforce single-document focus: keep only chunks from the most frequent
-    # source document so the assistant never mixes two files in one answer.
-    if hits:
-        sources = Counter(h["source"] for h in hits)
-        top_source = sources.most_common(1)[0][0]
-        hits = [h for h in hits if h["source"] == top_source]
 
     return hits

@@ -96,8 +96,8 @@ div[data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-user"]) {
 HEADER_HTML = """
 <div class="dq-header">
   <h1>DocuQuery AI</h1>
-  <p>Ask questions about any document you upload. Answers come only from the file
-     currently in the knowledge base and cite their source.</p>
+  <p>Ask questions about any document you upload. Upload one or more files and
+     get cited answers from across all of them.</p>
 </div>
 """
 
@@ -191,7 +191,7 @@ def ingest_uploads(uploads) -> None:
         destination = UPLOAD_DIR / safe_name
         destination.write_bytes(upload.getbuffer())
         paths.append(str(destination))
-    status, table = pipeline.ingest_uploaded(paths, replace=True)
+    status, table = pipeline.ingest_uploaded(paths, replace=False)
     st.session_state.kb_table = table
     st.session_state.kb_status = clean_status(status)
     st.session_state.bootstrapped = True
@@ -210,11 +210,7 @@ if "messages" not in st.session_state:
     st.session_state.retrieved = []
     st.session_state.kb_table = []
     st.session_state.kb_status = ""
-    st.session_state.bootstrapped = False
-
-# Load the bundled demo documents automatically on the first visit.
-if not st.session_state.bootstrapped:
-    load_samples()
+    st.session_state.bootstrapped = True
 
 # ---------------------------------------------------------------------------
 # Sidebar: knowledge base / document management
@@ -222,10 +218,10 @@ if not st.session_state.bootstrapped:
 with st.sidebar:
     st.header("Knowledge base")
     st.markdown(
-        '<div class="dq-upload"><b>Upload a document</b><br>'
-        "Choose a PDF, Word, TXT, MD or CSV file and press <b>Load document</b>. "
-        "This replaces the current document — the assistant will only know "
-        "about the file you just uploaded.</div>",
+        '<div class="dq-upload"><b>Add documents</b><br>'
+        "Choose one or more PDF, Word, TXT, MD or CSV files and press "
+        "<b>Add documents</b>. The assistant can answer across all loaded "
+        "documents at once.</div>",
         unsafe_allow_html=True,
     )
     uploads = st.file_uploader(
@@ -234,7 +230,7 @@ with st.sidebar:
         accept_multiple_files=True,
         label_visibility="collapsed",
     )
-    if st.button("Load document", type="primary", use_container_width=True):
+    if st.button("Add documents", type="primary", use_container_width=True):
         if not uploads:
             st.warning("Choose at least one file first.")
         else:
@@ -247,11 +243,11 @@ with st.sidebar:
         st.rerun()
 
     st.divider()
-    st.subheader("Current document")
+    st.subheader("Loaded documents")
     if st.session_state.kb_table:
         show_table(pd.DataFrame(st.session_state.kb_table, columns=KB_COLUMNS))
     else:
-        st.info("No document loaded. Upload a file above to get started.")
+        st.info("No documents loaded yet. Add files above to start asking questions.")
     with st.expander("Indexing details"):
         st.text(st.session_state.kb_status or "No indexing activity yet.")
 
@@ -262,7 +258,7 @@ st.subheader("Conversation")
 st.caption("Try: " + " · ".join(f"`{q}`" for q in EXAMPLES[:2]))
 
 if not st.session_state.messages:
-    st.info("Ask a question above to get started. Answers are drawn only from the document currently loaded in the knowledge base and include source citations.")
+    st.info("Ask a question above. Upload documents first, or ask me about DocuQuery AI itself.")
 for message in st.session_state.messages:
     with st.chat_message(message["role"]):
         st.markdown(message["content"])
