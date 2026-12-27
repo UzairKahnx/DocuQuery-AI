@@ -212,18 +212,24 @@ def show_table(data: pd.DataFrame) -> None:
 
 def load_samples() -> None:
     """Index the bundled demo documents."""
-    with st.spinner(
-        "Indexing the bundled sample documents - the first run downloads the "
-        "embedding model and can take a few minutes..."
-    ):
-        vectordb.clear_knowledge_base()
-        table, status = pipeline.bootstrap_status()
-    st.session_state.kb_table = table
-    st.session_state.kb_status = clean_status(status)
-    st.session_state.bootstrapped = True
-    st.session_state.messages = []
-    st.session_state.retrieved = []
-    st.session_state.pop("chat_status", None)
+    try:
+        with st.spinner(
+            "Indexing the bundled sample documents - this may take a minute..."
+        ):
+            vectordb.clear_knowledge_base()
+            table, status = pipeline.bootstrap_status()
+        st.session_state.kb_table = table
+        st.session_state.kb_status = clean_status(status)
+        st.session_state.bootstrapped = True
+        st.session_state.messages = []
+        st.session_state.retrieved = []
+        st.session_state.pop("chat_status", None)
+        st.success(f"✅ Loaded {len(table)} document(s) into the knowledge base.")
+    except Exception as exc:
+        st.error(f"❌ Failed to load demo documents: {exc}")
+        st.session_state.kb_table = []
+        st.session_state.kb_status = "Error loading samples"
+        st.session_state.bootstrapped = True
 
 
 def ingest_uploads(uploads) -> None:

@@ -18,7 +18,10 @@ def bootstrap_status() -> tuple[list[list[str]], str]:
             if path.is_file() and path.suffix.lower() in {".pdf", ".docx", ".txt", ".md", ".csv"}
         )
         for path in samples:
-            messages.append(vectordb.ingest_file(path)["message"])
+            try:
+                messages.append(vectordb.ingest_file(path)["message"])
+            except Exception as exc:
+                messages.append(f"❌ {path.name}: {exc}")
     status = (
         "<br>".join(f"• {message}" for message in messages)
         if messages
