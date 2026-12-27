@@ -237,6 +237,84 @@ def _extractive_fallback(question: str, chunks: list[dict]) -> str:
     return answer
 
 
+def _about_mode_response(question: str) -> str:
+    """Generate a varied, professional response when no documents are loaded
+    and no LLM API key is available.
+
+    Detects the question type (who, what, why, how, etc.) so the assistant
+    doesn't repeat the same canned answer for every question.
+    """
+    q = question.strip().lower()
+
+    # Greeting / general
+    if any(w in q for w in ["hi", "hello", "hey", "good morning", "good afternoon"]):
+        return (
+            "Hello! I'm DocuQuery AI, your document question-answering assistant. "
+            "I'm ready to help — please upload a PDF, Word, TXT, MD or CSV file "
+            "using the sidebar, then ask me anything about its contents."
+        )
+
+    # Who / what are you
+    if any(
+        w in q for w in ["who are you", "what are you", "who created you", "your name", "who built you"]
+    ):
+        return (
+            "I'm DocuQuery AI, an AI-powered document assistant built for "
+            "professionals who need accurate, cited answers from their own files. "
+            "I was developed as a Retrieval-Augmented Generation (RAG) system "
+            "that reads your uploaded documents and answers strictly from their "
+            "content — with full source citations."
+        )
+
+    # Why / value proposition
+    if any(
+        w in q for w in ["why", "value", "benefit", "reason", "purpose", "use you"]
+    ):
+        return (
+            "DocuQuery AI is built to eliminate hallucinations. Unlike general "
+            "chatbots that guess from training data, I answer **only** from the "
+            "documents you upload. Every answer cites its source file and "
+            "location, so you always know where the information came from. "
+            "Upload a document and see for yourself."
+        )
+
+    # How / how to use
+    if any(
+        w in q for w in ["how", "use", "work", "operate", "function", "get started"]
+    ):
+        return (
+            "Here's how to use DocuQuery AI:\n\n"
+            "1. Upload one or more documents (PDF, Word, TXT, MD or CSV) using "
+            "the sidebar.\n"
+            "2. Ask a question about the content in plain language.\n"
+            "3. Get a grounded answer with source citations — file name and "
+            "page/row/location included.\n\n"
+            "You can upload multiple documents and ask across all of them at once."
+        )
+
+    # Capabilities / what can you do
+    if any(
+        w in q for w in ["what can you do", "capabilities", "features", "what do you do"]
+    ):
+        return (
+            "I can answer questions about any documents you upload. My features "
+            "include:\n"
+            "• Multi-document support — upload many files and ask across them\n"
+            "• Source citations — every answer cites its file and location\n"
+            "• Safety screening — questions and answers are filtered for banned terms\n"
+            "• Offline mode — works without an API key\n\n"
+            "Upload a document to get started."
+        )
+
+    # Default about response
+    return (
+        "I'm DocuQuery AI, your document question-answering assistant. "
+        "I answer questions strictly from the documents you upload — nothing "
+        "outside, nothing invented. Upload a PDF, Word, TXT, MD or CSV file "
+        "using the sidebar, then ask me anything about it."
+    )
+
+
 def answer(
     question: str,
     chunks: list[dict],
@@ -267,13 +345,7 @@ def answer(
             errors.append(f"{provider}: {exc}")
 
     if about_mode:
-        return (
-            "I'm DocuQuery AI, a document question-answering assistant. "
-            "Upload a PDF, Word, TXT, MD or CSV file using the sidebar, "
-            "then ask me anything about it. I'll answer using only the "
-            "content of your uploaded documents, with source citations.",
-            "offline (about mode)",
-        )
+        return _about_mode_response(question), "offline (about mode)"
     return (
         "I couldn't find information about that in the uploaded documents. "
         "Try rephrasing your question or asking about a different topic covered "
