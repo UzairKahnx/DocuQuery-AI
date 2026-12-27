@@ -116,10 +116,13 @@ def respond(question: str, history: list[dict] | None) -> tuple[list[dict], list
     hits = retrieval.retrieve(question)
     table = retrieved_table(hits)
 
+    # Know whether any documents are loaded at all (for about-mode routing).
+    documents_loaded = vectordb.total_chunks() > 0
+
     # 3) Generate a grounded, cited answer with the LLM.
-    # When no documents are loaded (no hits), llm.answer() answers about
-    # DocuQuery AI itself using the ABOUT_PROMPT.
-    generated, mode = llm.answer(question, hits, history=history)
+    generated, mode = llm.answer(
+        question, hits, history=history, documents_loaded=documents_loaded
+    )
 
     # 4) Screen the generated answer before showing it.
     answer, safety_status = safety.screen(question, generated)

@@ -238,15 +238,20 @@ def _extractive_fallback(question: str, chunks: list[dict]) -> str:
 
 
 def answer(
-    question: str, chunks: list[dict], history: list[dict] | None = None
+    question: str,
+    chunks: list[dict],
+    history: list[dict] | None = None,
+    documents_loaded: bool = False,
 ) -> tuple[str, str]:
     """Return (answer_text, mode) where mode is 'llm' or 'offline'.
 
     ``history`` is the recent conversation so follow-up questions retain
-    context. When no chunks are available (no documents loaded), answers
-    about DocuQuery AI itself using the ABOUT_PROMPT.
+    context. When NO documents are loaded at all, llm.answer() answers about
+    DocuQuery AI itself using the ABOUT_PROMPT. When documents ARE loaded
+    but nothing matches the query, it says it couldn't find information
+    (not the about-mode canned response).
     """
-    about_mode = len(chunks) == 0
+    about_mode = not documents_loaded
     messages = build_messages(question, chunks, history, about_mode=about_mode)
     providers = (
         ["gemini", "groq"]
@@ -269,4 +274,9 @@ def answer(
             "content of your uploaded documents, with source citations.",
             "offline (about mode)",
         )
-    return _extractive_fallback(question, chunks), "offline (" + "; ".join(errors) + ")"
+    return (
+        "I couldn't find information about that in the uploaded documents. "
+        "Try rephrasing your question or asking about a different topic covered "
+        "by your files.",
+        "offline (no matches)",
+    )
