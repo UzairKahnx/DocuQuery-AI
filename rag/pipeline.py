@@ -131,7 +131,7 @@ def respond(question: str, history: list[dict] | None) -> tuple[list[dict], list
         )
 
     # 3) Generate a grounded, cited answer with the LLM.
-    generated, mode = llm.answer(question, hits)
+    generated, mode = llm.answer(question, hits, history=history)
 
     # 4) Screen the generated answer before showing it.
     answer, safety_status = safety.screen(question, generated)

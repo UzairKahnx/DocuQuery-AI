@@ -56,14 +56,18 @@ def build_context(chunks: list[dict]) -> str:
     """Build clean, synthesized context from retrieved chunks.
 
     All chunks come from a single source document (enforced in retrieval).
-    Raw text is cleaned and CSV-style records are converted to prose.
-    One citation is placed at the end of the synthesized block.
+    Chunks are sorted by similarity (best first). Raw text is cleaned and
+    CSV-style records are converted to prose. One citation is placed at the
+    end of the synthesized block.
     """
     if not chunks:
         return ""
 
+    # Sort by similarity descending so the most relevant content comes first.
+    sorted_chunks = sorted(chunks, key=lambda c: c.get("similarity", 0), reverse=True)
+
     texts = []
-    for chunk in chunks[:5]:
+    for chunk in sorted_chunks[:5]:
         text = _clean_text(chunk["text"])
         text = _csv_to_prose(text)
         if text:
@@ -72,21 +76,32 @@ def build_context(chunks: list[dict]) -> str:
     if not texts:
         return ""
 
-    source = chunks[0].get("source", "unknown")
-    location = chunks[0].get("location", "unknown")
+    source = sorted_chunks[0].get("source", "unknown")
+    location = sorted_chunks[0].get("location", "unknown")
     citation = f"[{source}, {location}]"
 
     return " ".join(texts) + f" {citation}"
 
 
-def build_messages(question: str, chunks: list[dict]) -> list[dict]:
-    return [
-        {"role": "system", "content": SYSTEM_PROMPT},
+def build_messages(question: str, chunks: list[dict], history: list[dict] | None = None) -> list[dict]:
+    """Build the message list including conversation history for follow-up context."""
+    messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+
+    # Include recent conversation history (last 4 exchanges) for context.
+    if history:
+        for entry in history[-8:]:
+            role = entry.get("role", "user")
+            content = entry.get("content", "")
+            if role and content:
+                messages.append({"role": role, "content": content})
+
+    messages.append(
         {
             "role": "user",
             "content": f"CONTEXT:\n{build_context(chunks)}\n\nQUESTION: {question}",
         },
-    ]
+    )
+    return messages
 
 
 def _call_groq(messages: list[dict]) -> str:
@@ -185,9 +200,15 @@ def _extractive_fallback(question: str, chunks: list[dict]) -> str:
     return answer
 
 
-def answer(question: str, chunks: list[dict]) -> tuple[str, str]:
-    """Return (answer_text, mode) where mode is 'llm' or 'offline'."""
-    messages = build_messages(question, chunks)
+def answer(
+    question: str, chunks: list[dict], history: list[dict] | None = None
+) -> tuple[str, str]:
+    """Return (answer_text, mode) where mode is 'llm' or 'offline'.
+
+    ``history`` is the recent conversation so follow-up questions retain
+    context.
+    """
+    messages = build_messages(question, chunks, history)
     providers = (
         ["gemini", "groq"]
         if LLM_PROVIDER == "gemini"
