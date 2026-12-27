@@ -146,13 +146,13 @@ def build_messages(question: str, chunks: list[dict], history: list[dict] | None
     return messages
 
 
-def _call_groq(messages: list[dict]) -> str:
+def _call_groq(messages: list[dict], api_key: str | None = None) -> str:
     from groq import Groq
 
-    api_key = os.getenv("GROQ_API_KEY")
-    if not api_key:
+    key = api_key or os.getenv("GROQ_API_KEY")
+    if not key:
         raise RuntimeError("GROQ_API_KEY is not set")
-    client = Groq(api_key=api_key)
+    client = Groq(api_key=key)
     response = client.chat.completions.create(
         model=GROQ_MODEL,
         messages=messages,
@@ -162,9 +162,9 @@ def _call_groq(messages: list[dict]) -> str:
     return response.choices[0].message.content.strip()
 
 
-def _call_gemini(messages: list[dict]) -> str:
-    api_key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
-    if not api_key:
+def _call_gemini(messages: list[dict], api_key: str | None = None) -> str:
+    key = api_key or os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
+    if not key:
         raise RuntimeError("GEMINI_API_KEY is not set")
     contents = [
         {
@@ -176,7 +176,7 @@ def _call_gemini(messages: list[dict]) -> str:
     ]
     url = (
         f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}"
-        f":generateContent?key={api_key}"
+        f":generateContent?key={key}"
     )
     payload = json.dumps(
         {
@@ -320,6 +320,8 @@ def answer(
     chunks: list[dict],
     history: list[dict] | None = None,
     documents_loaded: bool = False,
+    api_key: str | None = None,
+    provider: str | None = None,
 ) -> tuple[str, str]:
     """Return (answer_text, mode) where mode is 'llm' or 'offline'.
 
@@ -328,21 +330,29 @@ def answer(
     DocuQuery AI itself using the ABOUT_PROMPT. When documents ARE loaded
     but nothing matches the query, it says it couldn't find information
     (not the about-mode canned response).
+
+    ``api_key`` is the user-provided LLM API key (takes priority over env vars).
+    ``provider`` is the preferred LLM provider ("groq" or "gemini").
     """
     about_mode = not documents_loaded
     messages = build_messages(question, chunks, history, about_mode=about_mode)
-    providers = (
-        ["gemini", "groq"]
-        if LLM_PROVIDER == "gemini"
-        else ["groq", "gemini"]
-    )
+
+    # Determine provider order: user preference first, then default fallback.
+    if provider == "gemini":
+        provider_order = ["gemini", "groq"]
+    else:
+        provider_order = ["groq", "gemini"]
+
     errors = []
-    for provider in providers:
+    for prov in provider_order:
         try:
-            text = _call_groq(messages) if provider == "groq" else _call_gemini(messages)
-            return text, f"llm:{provider}"
+            if prov == "groq":
+                text = _call_groq(messages, api_key=api_key)
+            else:
+                text = _call_gemini(messages, api_key=api_key)
+            return text, f"llm:{prov}"
         except Exception as exc:  # try the next provider / fall back gracefully
-            errors.append(f"{provider}: {exc}")
+            errors.append(f"{prov}: {exc}")
 
     if about_mode:
         return _about_mode_response(question), "offline (about mode)"

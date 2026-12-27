@@ -254,6 +254,10 @@ if "messages" not in st.session_state:
     st.session_state.kb_table = []
     st.session_state.kb_status = ""
     st.session_state.bootstrapped = True
+if "llm_api_key" not in st.session_state:
+    st.session_state.llm_api_key = ""
+if "llm_provider" not in st.session_state:
+    st.session_state.llm_provider = "groq"
 
 # ---------------------------------------------------------------------------
 # Sidebar: knowledge base / document management
@@ -286,6 +290,52 @@ with st.sidebar:
         st.rerun()
 
     st.divider()
+
+    # -----------------------------------------------------------------------
+    # LLM Configuration - professional API key input
+    # -----------------------------------------------------------------------
+    st.subheader("LLM Configuration")
+    st.markdown(
+        '<div class="dq-upload"><b>Add your LLM API key</b><br>'
+        "Enter a Groq or Gemini API key to get generated, cited answers. "
+        "Without a key, the app runs in offline extractive mode.</div>",
+        unsafe_allow_html=True,
+    )
+    llm_provider = st.selectbox(
+        "LLM Provider",
+        options=["groq", "gemini"],
+        index=0 if st.session_state.llm_provider == "groq" else 1,
+        help="Groq: fast Llama models. Gemini: Google's generative AI.",
+    )
+    llm_api_key = st.text_input(
+        "API Key",
+        type="password",
+        value=st.session_state.llm_api_key,
+        placeholder="gsk_... or AIza...",
+        help="Your API key is stored only in this session and never written to disk.",
+    )
+    col_apply, col_clear = st.columns(2)
+    with col_apply:
+        if st.button("Apply", use_container_width=True):
+            st.session_state.llm_api_key = llm_api_key.strip()
+            st.session_state.llm_provider = llm_provider
+            st.success("API key saved for this session.")
+            st.rerun()
+    with col_clear:
+        if st.button("Clear", use_container_width=True):
+            st.session_state.llm_api_key = ""
+            st.session_state.llm_provider = "groq"
+            st.info("API key cleared. Running in offline mode.")
+            st.rerun()
+
+    # Show current status
+    if st.session_state.llm_api_key:
+        masked = st.session_state.llm_api_key[:4] + "…" + st.session_state.llm_api_key[-4:]
+        st.caption(f"✅ {st.session_state.llm_provider.upper()} key configured: {masked}")
+    else:
+        st.caption("⚠️ No API key — running in offline extractive mode.")
+
+    st.divider()
     st.subheader("Loaded documents")
     if st.session_state.kb_table:
         show_table(pd.DataFrame(st.session_state.kb_table, columns=KB_COLUMNS))
@@ -308,7 +358,12 @@ for message in st.session_state.messages:
 
 question = st.chat_input("Ask a question about the loaded document…")
 if question:
-    history, hits, status = pipeline.respond(question, st.session_state.messages)
+    history, hits, status = pipeline.respond(
+        question,
+        st.session_state.messages,
+        api_key=st.session_state.llm_api_key or None,
+        provider=st.session_state.llm_provider,
+    )
     st.session_state.messages = history
     st.session_state.retrieved = hits
     st.session_state.chat_status = clean_status(status)

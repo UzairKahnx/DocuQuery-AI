@@ -97,8 +97,17 @@ def retrieved_table(hits: list[dict]) -> list[list[str]]:
     return rows
 
 
-def respond(question: str, history: list[dict] | None) -> tuple[list[dict], list[list[str]], str]:
-    """Handle one chat turn: safety -> retrieval -> LLM -> safety -> history."""
+def respond(
+    question: str,
+    history: list[dict] | None,
+    api_key: str | None = None,
+    provider: str | None = None,
+) -> tuple[list[dict], list[list[str]], str]:
+    """Handle one chat turn: safety -> retrieval -> LLM -> safety -> history.
+
+    ``api_key`` is the user-provided LLM API key. ``provider`` is the preferred
+    LLM provider ("groq" or "gemini").
+    """
     history = list(history or [])
     question = (question or "").strip()
     if not question:
@@ -121,7 +130,12 @@ def respond(question: str, history: list[dict] | None) -> tuple[list[dict], list
 
     # 3) Generate a grounded, cited answer with the LLM.
     generated, mode = llm.answer(
-        question, hits, history=history, documents_loaded=documents_loaded
+        question,
+        hits,
+        history=history,
+        documents_loaded=documents_loaded,
+        api_key=api_key,
+        provider=provider,
     )
 
     # 4) Screen the generated answer before showing it.
