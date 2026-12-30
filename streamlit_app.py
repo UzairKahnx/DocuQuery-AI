@@ -80,50 +80,81 @@ THEME_CSS = """
 /* Gentle rounding on buttons without touching their theme colours. */
 .stButton > button { border-radius: 0.55rem; font-weight: 600; }
 
-/* Compact file bar: slim strip showing uploaded file names as pills.
+/* Top active-documents bar: prominent but clean, right under the sticky header.
    Inherits Streamlit's text colour so it works in light and dark mode. */
 .dq-filebar {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.4rem;
     align-items: center;
-    padding: 0.55rem 0.65rem;
-    border: 1px solid rgba(127,127,127,0.25);
-    border-radius: 0.7rem;
-    background: rgba(127,127,127,0.08);
-    margin: 0.35rem 0 0.65rem;
+    gap: 0.55rem;
+    padding: 0.7rem 0.95rem;
+    border-radius: 0.8rem;
+    background: linear-gradient(100deg, rgba(79,70,229,0.10), rgba(127,127,127,0.07));
+    border: 1px solid rgba(99,102,241,0.28);
+    box-shadow: 0 2px 10px rgba(15,23,42,0.05);
+    margin: 0 0 1rem;
 }
+.dq-filebar-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    margin-right: 0.25rem;
+    opacity: 0.9;
+}
+.dq-dot {
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+    background: #22c55e;
+    box-shadow: 0 0 0 3px rgba(34,197,94,0.2);
+    flex: none;
+}
+.dq-dot.idle { background: #94a3b8; box-shadow: 0 0 0 3px rgba(148,163,184,0.2); }
 .dq-filepill {
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
+    gap: 0.4rem;
     max-width: 100%;
-    padding: 0.28rem 0.55rem;
-    border-radius: 0.45rem;
-    background: rgba(99,102,241,0.14);
-    border: 1px solid rgba(99,102,241,0.35);
-    font-size: 0.78rem;
+    padding: 0.32rem 0.65rem;
+    border-radius: 0.5rem;
+    background: rgba(127,127,127,0.12);
+    border: 1px solid rgba(127,127,127,0.22);
+    font-size: 0.8rem;
+    font-weight: 500;
     overflow: hidden;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.dq-filepill:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 3px 8px rgba(15,23,42,0.12);
 }
 .dq-filepill .dq-name {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    max-width: 190px;
+    max-width: 240px;
 }
 .dq-badge {
     display: inline-block;
     flex: none;
     font-size: 0.62rem;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    padding: 0.08rem 0.32rem;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    padding: 0.1rem 0.36rem;
     border-radius: 0.3rem;
-    background: rgba(99,102,241,0.28);
+    color: #ffffff;
+    background: linear-gradient(135deg, #4f46e5, #6366f1);
 }
-.dq-filebar-empty {
-    font-size: 0.8rem;
+.dq-filebar-empty { font-size: 0.82rem; opacity: 0.72; }
+.dq-filebar-count {
+    margin-left: auto;
+    font-size: 0.75rem;
+    font-weight: 600;
     opacity: 0.75;
+    white-space: nowrap;
 }
 </style>
 """
@@ -159,11 +190,14 @@ def _esc(text: str) -> str:
 
 
 def file_bar(rows: list[list[str]]) -> None:
-    """Render a slim, attractive bar of uploaded file-name pills."""
+    """Render the prominent top bar of active document chips."""
     if not rows:
         st.markdown(
-            '<div class="dq-filebar"><span class="dq-filebar-empty">'
-            "No files loaded yet</span></div>",
+            '<div class="dq-filebar">'
+            '<span class="dq-filebar-title"><span class="dq-dot idle"></span>'
+            "Active documents</span>"
+            '<span class="dq-filebar-empty">No files loaded — upload from the sidebar to begin</span>'
+            "</div>",
             unsafe_allow_html=True,
         )
         return
@@ -180,8 +214,10 @@ def file_bar(rows: list[list[str]]) -> None:
     label = "file" if count == 1 else "files"
     st.markdown(
         '<div class="dq-filebar">'
+        '<span class="dq-filebar-title"><span class="dq-dot"></span>'
+        "Active documents</span>"
         + "".join(pills)
-        + f'<span class="dq-filebar-empty">{count} {label}</span>'
+        + f'<span class="dq-filebar-count">{count} {label}</span>'
         + "</div>",
         unsafe_allow_html=True,
     )
@@ -318,8 +354,6 @@ with st.sidebar:
         st.caption("⚠️ No API key — running in offline extractive mode.")
 
     st.divider()
-    st.markdown("**Loaded documents**")
-    file_bar(st.session_state.kb_table)
     with st.expander("Document details & indexing"):
         if st.session_state.kb_table:
             show_table(pd.DataFrame(st.session_state.kb_table, columns=KB_COLUMNS))
@@ -328,8 +362,9 @@ with st.sidebar:
         st.text(st.session_state.kb_status or "No indexing activity yet.")
 
 # ---------------------------------------------------------------------------
-# Main: ChatGPT-style conversation
+# Main: Active documents bar (top) + ChatGPT-style conversation
 # ---------------------------------------------------------------------------
+file_bar(st.session_state.kb_table)
 st.subheader("Conversation")
 st.caption("Try: " + " · ".join(f"`{q}`" for q in EXAMPLES[:2]))
 
