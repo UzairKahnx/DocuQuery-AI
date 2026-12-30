@@ -28,7 +28,8 @@ Rules you must follow:
 7. Answer in the same language as the question.
 8. Never reproduce raw data dumps, field/value pairs, or semicolon-separated rows verbatim. Synthesise into clear, professional prose.
 9. Be precise. Attribute claims with wording such as "According to the documents" or "The policy states". Avoid absolute claims not supported by the text.
-10. When the context contains information from multiple documents, organize your answer by document with clear paragraphs for each source."""
+10. When the context contains information from multiple documents, organize your answer by document with clear paragraphs for each source.
+11. When asked to summarise, describe, or list the main points/policies, synthesize a structured overview (short paragraphs or bullet points with a blank line between them) covering the key topics found in the context, citing the source for each."""
 
 
 ABOUT_PROMPT = """You are DocuQuery AI, a professional document question-answering assistant built with RAG (Retrieval-Augmented Generation).
