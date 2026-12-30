@@ -15,10 +15,24 @@ _SMALL_TALK = {
     "hello!", "hey!", "thank you!", "thanks!", "ok!", "cool", "great",
 }
 
+# Questions about the assistant itself are answered directly, never by
+# searching uploaded documents (which would produce "I don't know").
+_IDENTITY_PHRASES = (
+    "your name", "who are you", "what are you", "who created you",
+    "who built you", "who made you", "what is your name", "about yourself",
+    "tell me about you", "what can you do", "how do you work", "how do you help",
+    "why were you built", "what is docuquery", "your purpose",
+)
+
 
 def _is_small_talk(question: str) -> bool:
     q = question.strip().lower().rstrip("!?., ")
     return q in _SMALL_TALK
+
+
+def _is_identity_question(question: str) -> bool:
+    q = question.strip().lower()
+    return any(phrase in q for phrase in _IDENTITY_PHRASES)
 
 def bootstrap_status() -> tuple[list[list[str]], str]:
     """Load the bundled sample documents on first launch, then show the KB."""
@@ -136,11 +150,15 @@ def respond(
         history.append({"role": "assistant", "content": answer})
         return history, [], "🚫 " + safety_status
 
-    # 2) Small talk / greetings never trigger document retrieval.
+    # 2) Small talk / identity questions never trigger document retrieval.
     if _is_small_talk(question):
         reply = llm.greeting_response(question)
         history.append({"role": "assistant", "content": reply})
         return history, [], "Ready to help."
+    if _is_identity_question(question):
+        reply = llm.identity_response(question)
+        history.append({"role": "assistant", "content": reply})
+        return history, [], "About DocuQuery AI."
 
     # Retrieve the top-k most similar chunks.
     hits = retrieval.retrieve(question)

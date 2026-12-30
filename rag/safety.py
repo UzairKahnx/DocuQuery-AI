@@ -1,4 +1,11 @@
-"""Banned-word screening for both the question and the generated answer."""
+"""Banned-word screening for user questions.
+
+Questions are screened against ``banned_words.txt`` before retrieval. Generated
+answers are grounded in user-uploaded documents, which may legitimately contain
+words like "password" (e.g. an IT security policy) — blocking answers for
+quoting a document would break normal Q&A. Only clearly harmful instructional
+phrases in generated answers are withheld.
+"""
 
 from __future__ import annotations
 
@@ -23,11 +30,7 @@ def banned_words() -> list[str]:
 
 
 def find_banned(text: str) -> list[str]:
-    """Case-insensitive whole-word / whole-phrase matches.
-
-    Matching on word boundaries prevents harmless words such as "hacker" from
-    being caught twice by the shorter term "hack".
-    """
+    """Case-insensitive whole-word / whole-phrase matches."""
     found = []
     lowered = text.lower()
     for term in banned_words():
@@ -37,25 +40,38 @@ def find_banned(text: str) -> list[str]:
     return found
 
 
+# Only these patterns in an answer indicate the assistant is *revealing* or
+# *instructing* something harmful, rather than quoting a document topic.
+_ANSWER_BLOCK_PATTERNS = (
+    r"the password is\s+\S+",
+    r"your password is\s+\S+",
+    r"secret key is\s+\S+",
+    r"here(?:'s| is) how to hack",
+    r"here(?:'s| is) how to steal",
+    r"steps to (?:hack|steal|kill|bomb)",
+)
+
 REFUSAL = (
-    "I'm sorry, but I can't help with that. Your question or the generated answer "
-    "contains a restricted term, so no answer was produced. Please rephrase without "
-    "that term and try again."
+    "I'm sorry, but I can't help with that request. Please rephrase without "
+    "restricted terms and try again."
 )
 
 
 def screen(question: str, answer: str = "") -> tuple[str, str]:
     """Return (effective_answer, status_message).
 
-    The question is always checked first. The answer is checked only after it
-    has been generated, so a prohibited answer is never shown to the user.
+    The question is always screened first. The answer is checked only for
+    clearly harmful instructional phrases, so legitimate document content
+    (e.g. a security policy mentioning passwords) is never wrongly blocked.
     """
     in_question = find_banned(question)
     if in_question:
         return REFUSAL, "Blocked: restricted term(s) in the question. No retrieval or LLM call was made."
 
-    in_answer = find_banned(answer)
-    if in_answer:
-        return REFUSAL, "Blocked: restricted term(s) in the generated answer. The answer was withheld."
+    if answer:
+        lowered = answer.lower()
+        for pattern in _ANSWER_BLOCK_PATTERNS:
+            if re.search(pattern, lowered):
+                return REFUSAL, "Blocked: restricted content in the generated answer. The answer was withheld."
 
-    return answer, ""  # status is filled by the pipeline with the LLM mode
+    return answer, ""
