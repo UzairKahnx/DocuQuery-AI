@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pandas as pd
 import streamlit as st
+from streamlit.components.v1 import html as st_html
 
 # --- Secrets -> environment (must happen before importing rag.config) -------
 for _key in (
@@ -166,6 +167,49 @@ HEADER_HTML = """
      get cited answers from across all of them.</p>
 </div>
 """
+
+
+def scroll_to_latest() -> None:
+    """Scroll the page to the newest message after every answer.
+
+    Injects a tiny script via components.html (changing its HTML comment with
+    the message count forces re-execution). Scrolls the parent window to the
+    bottom so the latest answer is always in view.
+    """
+    count = len(st.session_state.messages)
+    st_html(
+        f"<!-- scroll-{count} -->"
+        """
+        <script>
+        (function () {
+            function scrollToBottom() {
+                try {
+                    var win = window.parent;
+                    var doc = win.document;
+                    // Scroll the host page and any scrollable app container.
+                    win.scrollTo(0, doc.body.scrollHeight);
+                    if (doc.documentElement) {
+                        doc.documentElement.scrollTop = doc.documentElement.scrollHeight;
+                    }
+                    var app = doc.querySelector('[data-testid="stAppViewContainer"]');
+                    if (app) { app.scrollTop = app.scrollHeight; }
+                    var main = doc.querySelector('.main');
+                    if (main) { main.scrollTop = main.scrollHeight; }
+                    // Also scroll the last chat message into view as fallback.
+                    var msgs = doc.querySelectorAll('[data-testid="stChatMessage"]');
+                    if (msgs.length) {
+                        msgs[msgs.length - 1].scrollIntoView({behavior: 'smooth', block: 'end'});
+                    }
+                } catch (e) {}
+            }
+            setTimeout(scrollToBottom, 40);
+            setTimeout(scrollToBottom, 180);
+            setTimeout(scrollToBottom, 450);
+        })();
+        </script>
+        """,
+        height=0,
+    )
 
 
 def clean_status(status: str) -> str:
@@ -373,6 +417,8 @@ if not st.session_state.messages:
 for message in st.session_state.messages:
     with st.chat_message(message["role"]):
         st.markdown(message["content"])
+if st.session_state.messages:
+    scroll_to_latest()
 
 question = st.chat_input("Ask a question about the loaded document…")
 if question:
