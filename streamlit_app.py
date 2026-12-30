@@ -67,6 +67,24 @@ THEME_CSS = """
 }
 .dq-header h1 { margin: 0; font-size: 1.55rem; font-weight: 700; letter-spacing: -0.02em; color: #ffffff; }
 .dq-header p  { margin: 0.4rem 0 0; font-size: 0.86rem; color: #c7d2fe; }
+.dq-header-row { display: flex; align-items: center; gap: 1rem; }
+.dq-logo { flex: none; display: flex; align-items: center; justify-content: center; }
+.dq-logo svg { filter: drop-shadow(0 3px 6px rgba(15,23,42,0.25)); }
+
+/* Sidebar brand above "Knowledge base" */
+.dq-sidebar-brand {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.25rem 0 0.75rem;
+    margin-bottom: 0.35rem;
+    border-bottom: 1px solid rgba(127,127,127,0.2);
+}
+.dq-brand-name {
+    font-size: 1.05rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+}
 
 /* Callout card: translucent neutral surface; inherits Streamlit's text color
    so it is automatically readable in both light and dark mode. */
@@ -162,63 +180,102 @@ THEME_CSS = """
 </style>
 """
 
-HEADER_HTML = """
+LOGO_SVG = """
+<svg viewBox="0 0 48 48" width="40" height="40" xmlns="http://www.w3.org/2000/svg"
+     aria-label="DocuQuery AI logo" role="img">
+  <defs>
+    <linearGradient id="dqGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#6366f1"/>
+      <stop offset="100%" stop-color="#312e81"/>
+    </linearGradient>
+    <linearGradient id="dqAccent" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#a5b4fc"/>
+      <stop offset="100%" stop-color="#e0e7ff"/>
+    </linearGradient>
+  </defs>
+  <rect x="3" y="3" width="42" height="42" rx="11" fill="url(#dqGrad)"/>
+  <!-- Document sheet with folded corner -->
+  <path d="M15 12 h12 l7 7 v18 a2 2 0 0 1 -2 2 H15 a2 2 0 0 1 -2 -2 V14 a2 2 0 0 1 2 -2 z"
+        fill="#ffffff" opacity="0.96"/>
+  <path d="M27 12 v7 h7" fill="none" stroke="#c7d2fe" stroke-width="1.6" stroke-linejoin="round"/>
+  <!-- Text lines -->
+  <line x1="17" y1="24" x2="29" y2="24" stroke="#6366f1" stroke-width="1.8" stroke-linecap="round"/>
+  <line x1="17" y1="28.5" x2="27" y2="28.5" stroke="#818cf8" stroke-width="1.8" stroke-linecap="round"/>
+  <line x1="17" y1="33" x2="23" y2="33" stroke="#a5b4fc" stroke-width="1.8" stroke-linecap="round"/>
+  <!-- Search / query magnifier badge -->
+  <circle cx="32" cy="31" r="6.2" fill="#312e81" stroke="url(#dqAccent)" stroke-width="2"/>
+  <line x1="36.4" y1="35.4" x2="40" y2="39" stroke="#e0e7ff" stroke-width="2.4" stroke-linecap="round"/>
+</svg>
+"""
+
+HEADER_HTML = f"""
 <div class="dq-header">
-  <h1>DocuQuery AI</h1>
-  <p>Ask questions about any document you upload. Upload one or more files and
-     get cited answers from across all of them.</p>
+  <div class="dq-header-row">
+    <div class="dq-logo">{LOGO_SVG}</div>
+    <div>
+      <h1>DocuQuery AI</h1>
+      <p>Ask questions about any document you upload. Upload one or more files and
+         get cited answers from across all of them.</p>
+    </div>
+  </div>
+</div>
+"""
+
+SIDEBAR_BRAND_HTML = f"""
+<div class="dq-sidebar-brand">
+  <div class="dq-logo">{LOGO_SVG}</div>
+  <div class="dq-brand-name">DocuQuery AI</div>
 </div>
 """
 
 
 def scroll_to_latest() -> None:
-    """Scroll the page to the newest message after every answer.
+    """Smoothly scroll the chat area to the newest message (ChatGPT-style).
 
-    Injects a tiny script via components.html (changing its HTML comment with
-    the message count forces re-execution). Scrolls the parent window to the
-    bottom so the latest answer is always in view.
+    Finds the fixed-height chat container by its scrollable overflow, and
+    animates its scrollTop to the bottom. Runs inside an iframe bridge so it
+    can access Streamlit's parent document.
     """
     count = len(st.session_state.messages)
     st_html(
-        f"<!-- scroll-{count} -->"
+        f"<!-- dq-scroll-{count} -->"
         """
         <script>
         (function () {
-            function scrollToBottom() {
-                try {
-                    var win = window.parent;
-                    var doc = win.document;
-                    // Scroll the host page and any scrollable app container.
-                    win.scrollTo(0, doc.body.scrollHeight);
-                    if (doc.documentElement) {
-                        doc.documentElement.scrollTop = doc.documentElement.scrollHeight;
+            var doc = window.parent.document;
+
+            function findChatBox() {
+                var msgs = doc.querySelectorAll('[data-testid="stChatMessage"]');
+                if (!msgs.length) return null;
+                var node = msgs[msgs.length - 1];
+                while (node && node !== doc.body) {
+                    var st = window.parent.getComputedStyle(node);
+                    if (/auto|scroll/.test(st.overflowY) && node.clientHeight > 100) {
+                        return node;
                     }
-                    var app = doc.querySelector('[data-testid="stAppViewContainer"]');
-                    if (app) { app.scrollTop = app.scrollHeight; }
-                    var main = doc.querySelector('.main');
-                    if (main) { main.scrollTop = main.scrollHeight; }
-                    // Also scroll the last chat message into view as fallback.
+                    node = node.parentElement;
+                }
+                return null;
+            }
+
+            function smoothScroll() {
+                try {
+                    var box = findChatBox();
+                    if (box) {
+                        box.scrollTo({top: box.scrollHeight, behavior: 'smooth'});
+                    }
                     var msgs = doc.querySelectorAll('[data-testid="stChatMessage"]');
                     if (msgs.length) {
-                        msgs[msgs.length - 1].scrollIntoView({block: 'end'});
+                        msgs[msgs.length - 1].scrollIntoView({
+                            behavior: 'smooth', block: 'end'
+                        });
                     }
                 } catch (e) {}
             }
-            scrollToBottom();
-            [50, 150, 350, 700, 1200].forEach(function (d) {
-                setTimeout(scrollToBottom, d);
-            });
-            // Re-scroll if Streamlit finishes updating the DOM after our script.
-            if (window.parent.MutationObserver && doc.body) {
-                var seen = 0;
-                var observer = new window.parent.MutationObserver(function () {
-                    seen++;
-                    scrollToBottom();
-                    if (seen > 6) observer.disconnect();
-                });
-                observer.observe(doc.body, {childList: true, subtree: true});
-                setTimeout(function () { observer.disconnect(); }, 2500);
-            }
+
+            smoothScroll();
+            setTimeout(smoothScroll, 120);
+            setTimeout(smoothScroll, 400);
         })();
         </script>
         """,
@@ -339,6 +396,7 @@ if "llm_provider" not in st.session_state:
 # Sidebar: knowledge base / document management
 # ---------------------------------------------------------------------------
 with st.sidebar:
+    st.markdown(SIDEBAR_BRAND_HTML, unsafe_allow_html=True)
     st.header("Knowledge base")
     st.markdown(
         '<div class="dq-upload"><b>Add documents</b><br>'
@@ -435,11 +493,13 @@ file_bar(st.session_state.kb_table)
 st.subheader("Conversation")
 st.caption("Try: " + " · ".join(f"`{q}`" for q in EXAMPLES[:2]))
 
-if not st.session_state.messages:
-    st.info("Ask a question above. Upload documents first, or ask me about DocuQuery AI itself.")
-for message in st.session_state.messages:
-    with st.chat_message(message["role"]):
-        st.markdown(message["content"])
+# Fixed-height scrollable chat area (ChatGPT-style) with native scrollbar.
+with st.container(height=540):
+    if not st.session_state.messages:
+        st.info("Ask a question below. Upload documents first, or ask me about DocuQuery AI itself.")
+    for message in st.session_state.messages:
+        with st.chat_message(message["role"]):
+            st.markdown(message["content"])
 
 question = st.chat_input("Ask a question about the loaded document…")
 if question:
