@@ -79,6 +79,52 @@ THEME_CSS = """
 
 /* Gentle rounding on buttons without touching their theme colours. */
 .stButton > button { border-radius: 0.55rem; font-weight: 600; }
+
+/* Compact file bar: slim strip showing uploaded file names as pills.
+   Inherits Streamlit's text colour so it works in light and dark mode. */
+.dq-filebar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    align-items: center;
+    padding: 0.55rem 0.65rem;
+    border: 1px solid rgba(127,127,127,0.25);
+    border-radius: 0.7rem;
+    background: rgba(127,127,127,0.08);
+    margin: 0.35rem 0 0.65rem;
+}
+.dq-filepill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    max-width: 100%;
+    padding: 0.28rem 0.55rem;
+    border-radius: 0.45rem;
+    background: rgba(99,102,241,0.14);
+    border: 1px solid rgba(99,102,241,0.35);
+    font-size: 0.78rem;
+    overflow: hidden;
+}
+.dq-filepill .dq-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 190px;
+}
+.dq-badge {
+    display: inline-block;
+    flex: none;
+    font-size: 0.62rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    padding: 0.08rem 0.32rem;
+    border-radius: 0.3rem;
+    background: rgba(99,102,241,0.28);
+}
+.dq-filebar-empty {
+    font-size: 0.8rem;
+    opacity: 0.75;
+}
 </style>
 """
 
@@ -103,6 +149,42 @@ def show_table(data: pd.DataFrame) -> None:
         st.dataframe(data, hide_index=True, width="stretch")
     except TypeError:  # Streamlit < 1.52
         st.dataframe(data, hide_index=True, use_container_width=True)
+
+
+def _esc(text: str) -> str:
+    """Escape text for safe HTML embedding."""
+    import html
+
+    return html.escape(str(text))
+
+
+def file_bar(rows: list[list[str]]) -> None:
+    """Render a slim, attractive bar of uploaded file-name pills."""
+    if not rows:
+        st.markdown(
+            '<div class="dq-filebar"><span class="dq-filebar-empty">'
+            "No files loaded yet</span></div>",
+            unsafe_allow_html=True,
+        )
+        return
+    pills = []
+    for row in rows:
+        name, ext = _esc(row[0]), _esc(row[1])
+        pills.append(
+            f'<span class="dq-filepill">'
+            f'<span class="dq-badge">{ext}</span>'
+            f'<span class="dq-name" title="{name}">{name}</span>'
+            f"</span>"
+        )
+    count = len(rows)
+    label = "file" if count == 1 else "files"
+    st.markdown(
+        '<div class="dq-filebar">'
+        + "".join(pills)
+        + f'<span class="dq-filebar-empty">{count} {label}</span>'
+        + "</div>",
+        unsafe_allow_html=True,
+    )
 
 
 def load_samples() -> None:
@@ -236,12 +318,13 @@ with st.sidebar:
         st.caption("⚠️ No API key — running in offline extractive mode.")
 
     st.divider()
-    st.subheader("Loaded documents")
-    if st.session_state.kb_table:
-        show_table(pd.DataFrame(st.session_state.kb_table, columns=KB_COLUMNS))
-    else:
-        st.info("No documents loaded yet. Add files above to start asking questions.")
-    with st.expander("Indexing details"):
+    st.markdown("**Loaded documents**")
+    file_bar(st.session_state.kb_table)
+    with st.expander("Document details & indexing"):
+        if st.session_state.kb_table:
+            show_table(pd.DataFrame(st.session_state.kb_table, columns=KB_COLUMNS))
+        else:
+            st.caption("No documents loaded yet.")
         st.text(st.session_state.kb_status or "No indexing activity yet.")
 
 # ---------------------------------------------------------------------------
