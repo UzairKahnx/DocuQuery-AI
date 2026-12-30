@@ -12,7 +12,7 @@ import re
 import urllib.request
 from collections import defaultdict
 
-from .config import GEMINI_MODEL, GROQ_MODEL, LLM_PROVIDER
+from .config import GEMINI_MODEL, GROQ_MODEL, LLM_PROVIDER, OPENAI_MODEL
 
 SYSTEM_PROMPT = """You are DocuQuery AI, a helpful document assistant.
 Answer the question using ONLY the retrieved CONTEXT from the uploaded documents.
@@ -158,6 +158,12 @@ GEMINI_MODELS = [
     "gemini-3.5-flash",
     "gemini-flash-latest",
 ]
+OPENAI_MODELS = [
+    OPENAI_MODEL,
+    "gpt-6.1-terra",
+    "gpt-6.2-sol",
+    "gpt-4.1",
+]
 
 
 def _call_groq(messages: list[dict], api_key: str | None = None) -> str:
@@ -226,6 +232,42 @@ def _call_gemini(messages: list[dict], api_key: str | None = None) -> str:
             last_error = exc
             continue
     raise last_error or RuntimeError("All Gemini models failed")
+
+
+def _call_openai(messages: list[dict], api_key: str | None = None) -> str:
+    """Call OpenAI Chat Completions via REST, trying current models in order."""
+    key = api_key or os.getenv("OPENAI_API_KEY")
+    if not key:
+        raise RuntimeError("OPENAI_API_KEY is not set")
+    url = "https://api.openai.com/v1/chat/completions"
+    last_error = None
+    for model in dict.fromkeys(OPENAI_MODELS):
+        payload = json.dumps(
+            {
+                "model": model,
+                "messages": messages,
+                "temperature": 0.3,
+                "max_tokens": 1024,
+            }
+        ).encode("utf-8")
+        try:
+            request = urllib.request.Request(
+                url,
+                data=payload,
+                headers={
+                    "Content-Type": "application/json",
+                    "Authorization": f"Bearer {key}",
+                },
+            )
+            with urllib.request.urlopen(request, timeout=45) as response:
+                body = json.loads(response.read().decode("utf-8"))
+            text = body["choices"][0]["message"]["content"]
+            if text and text.strip():
+                return text.strip()
+        except Exception as exc:
+            last_error = exc
+            continue
+    raise last_error or RuntimeError("All OpenAI models failed")
 
 
 def _clean_sentence(text: str) -> str:
@@ -424,22 +466,28 @@ def answer(
     messages = build_messages(question, chunks, history, about_mode=about_mode)
 
     # Determine provider order. When the user supplies their own key, only try
-    # the selected provider (a Groq key will not work with Gemini and vice
-    # versa). Without a user key, try both providers that have env secrets.
+    # the selected provider (keys are provider-specific). Without a user key,
+    # try all providers that have env secrets configured.
+    valid_providers = {"groq", "gemini", "openai"}
+    selected = provider if provider in valid_providers else "groq"
     if api_key:
-        provider_order = ["gemini"] if provider == "gemini" else ["groq"]
-    elif provider == "gemini":
-        provider_order = ["gemini", "groq"]
+        provider_order = [selected]
+    elif selected == "gemini":
+        provider_order = ["gemini", "groq", "openai"]
+    elif selected == "openai":
+        provider_order = ["openai", "groq", "gemini"]
     else:
-        provider_order = ["groq", "gemini"]
+        provider_order = ["groq", "gemini", "openai"]
 
     errors = []
     for prov in provider_order:
         try:
             if prov == "groq":
                 text = _call_groq(messages, api_key=api_key)
-            else:
+            elif prov == "gemini":
                 text = _call_gemini(messages, api_key=api_key)
+            else:
+                text = _call_openai(messages, api_key=api_key)
             return text, f"llm:{prov}"
         except Exception as exc:  # try the next provider / fall back gracefully
             errors.append(f"{prov}: {exc}")

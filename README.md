@@ -78,16 +78,18 @@ python scripts/smoke_test.py       # end-to-end pipeline checks
 
 ### LLM API keys (never stored in the repo)
 
-The LLM call uses Groq by default; Gemini is also supported.
+The LLM call supports **OpenAI, Groq, and Gemini**. Users can paste their own
+key directly in the sidebar (session-only), or configure a Secret for deployment.
 
 | Variable | Streamlit Secret | Example model |
 | --- | --- | --- |
-| `GROQ_API_KEY` | `GROQ_API_KEY` | `llama-3.1-8b-instant` |
-| `GEMINI_API_KEY` | `GEMINI_API_KEY` | `gemini-2.0-flash` |
+| `OPENAI_API_KEY` | `OPENAI_API_KEY` | `gpt-4.1-mini` |
+| `GROQ_API_KEY` | `GROQ_API_KEY` | `openai/gpt-oss-20b` |
+| `GEMINI_API_KEY` | `GEMINI_API_KEY` | `gemini-3.5-flash-lite` |
 
-Set `LLM_PROVIDER = "gemini"` as an additional Secret to prefer Gemini. Without
-a key, the app runs in a labelled offline extractive mode so the interface can
-still be tested.
+Set `LLM_PROVIDER` (`openai`, `groq`, or `gemini`) as an additional Secret to
+prefer a provider. Without a key, the app runs in a labelled offline extractive
+mode so the interface can still be tested.
 
 ---
 

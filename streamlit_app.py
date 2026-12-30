@@ -21,9 +21,11 @@ for _key in (
     "GROQ_API_KEY",
     "GEMINI_API_KEY",
     "GOOGLE_API_KEY",
+    "OPENAI_API_KEY",
     "LLM_PROVIDER",
     "GROQ_MODEL",
     "GEMINI_MODEL",
+    "OPENAI_MODEL",
 ):
     try:
         if _key in st.secrets and not os.getenv(_key):
@@ -359,21 +361,30 @@ with st.sidebar:
     st.subheader("LLM Configuration")
     st.markdown(
         '<div class="dq-upload"><b>Add your LLM API key</b><br>'
-        "Enter a Groq or Gemini API key to get generated, cited answers. "
+        "Enter an OpenAI, Groq or Gemini API key to get generated, cited answers. "
         "Without a key, the app runs in offline extractive mode.</div>",
         unsafe_allow_html=True,
     )
+    providers = ["groq", "gemini", "openai"]
     llm_provider = st.selectbox(
         "LLM Provider",
-        options=["groq", "gemini"],
-        index=0 if st.session_state.llm_provider == "groq" else 1,
-        help="Groq: fast Llama models. Gemini: Google's generative AI.",
+        options=providers,
+        index=providers.index(st.session_state.llm_provider)
+        if st.session_state.llm_provider in providers
+        else 0,
+        format_func=lambda p: {"groq": "Groq", "gemini": "Google Gemini", "openai": "OpenAI"}[p],
+        help="OpenAI (GPT), Groq (fast), or Gemini (Google).",
     )
+    _placeholders = {
+        "groq": "gsk_...",
+        "gemini": "AIza...",
+        "openai": "sk-...",
+    }
     llm_api_key = st.text_input(
         "API Key",
         type="password",
         value=st.session_state.llm_api_key,
-        placeholder="gsk_... or AIza...",
+        placeholder=_placeholders[llm_provider],
         help="Your API key is stored only in this session and never written to disk.",
     )
     col_apply, col_clear = st.columns(2)
