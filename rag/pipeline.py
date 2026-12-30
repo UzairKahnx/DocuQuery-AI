@@ -189,9 +189,7 @@ def respond(
         else ("offline extractive (API key failed)" if api_key else "offline extractive")
     )
     if hits:
-        status = (
-            f"✅ Answered from {len(hits)} passage(s) · {shown_mode}"
-        )
+        status = f"✅ Answered from {len(hits)} passage(s) · {shown_mode}"
     else:
         status = "ℹ️ Answering about DocuQuery AI itself (no document loaded)."
     return history, table, status

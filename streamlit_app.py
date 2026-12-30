@@ -200,13 +200,25 @@ def scroll_to_latest() -> None:
                     // Also scroll the last chat message into view as fallback.
                     var msgs = doc.querySelectorAll('[data-testid="stChatMessage"]');
                     if (msgs.length) {
-                        msgs[msgs.length - 1].scrollIntoView({behavior: 'smooth', block: 'end'});
+                        msgs[msgs.length - 1].scrollIntoView({block: 'end'});
                     }
                 } catch (e) {}
             }
-            setTimeout(scrollToBottom, 40);
-            setTimeout(scrollToBottom, 180);
-            setTimeout(scrollToBottom, 450);
+            scrollToBottom();
+            [50, 150, 350, 700, 1200].forEach(function (d) {
+                setTimeout(scrollToBottom, d);
+            });
+            // Re-scroll if Streamlit finishes updating the DOM after our script.
+            if (window.parent.MutationObserver && doc.body) {
+                var seen = 0;
+                var observer = new window.parent.MutationObserver(function () {
+                    seen++;
+                    scrollToBottom();
+                    if (seen > 6) observer.disconnect();
+                });
+                observer.observe(doc.body, {childList: true, subtree: true});
+                setTimeout(function () { observer.disconnect(); }, 2500);
+            }
         })();
         </script>
         """,
@@ -428,8 +440,6 @@ if not st.session_state.messages:
 for message in st.session_state.messages:
     with st.chat_message(message["role"]):
         st.markdown(message["content"])
-if st.session_state.messages:
-    scroll_to_latest()
 
 question = st.chat_input("Ask a question about the loaded document…")
 if question:
@@ -456,3 +466,7 @@ with action_col:
         st.session_state.retrieved = []
         st.session_state.pop("chat_status", None)
         st.rerun()
+
+# Auto-scroll to the newest answer after the whole page has rendered.
+if st.session_state.messages:
+    scroll_to_latest()

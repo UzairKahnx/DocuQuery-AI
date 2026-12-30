@@ -152,10 +152,10 @@ def build_messages(question: str, chunks: list[dict], history: list[dict] | None
 
 GROQ_MODELS = [GROQ_MODEL, "openai/gpt-oss-120b", "qwen/qwen3.8-27b"]
 GEMINI_MODELS = [
-    GEMINI_MODEL,
+    "gemini-3.5-flash-lite",
     "gemini-flash-lite-latest",
+    "gemini-3.1-flash-lite",
     "gemini-3.5-flash",
-    "gemini-flash-latest",
 ]
 OPENAI_MODELS = [
     OPENAI_MODEL,
@@ -192,45 +192,73 @@ def _call_groq(messages: list[dict], api_key: str | None = None) -> str:
 
 
 def _call_gemini(messages: list[dict], api_key: str | None = None) -> str:
-    """Call Gemini generateContent REST API, trying current models in order."""
-    key = api_key or os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
+    """Call Gemini generateContent REST API using Gemini 3.x Flash-Lite.
+
+    Notes on Gemini 3.x API rules:
+    - Uses ``x-goog-api-key`` header (not query string).
+    - ``contents`` must not contain empty parts or end with a model turn.
+    - ``generationConfig`` omits ``temperature`` (Gemini 3.5 Flash-Lite uses
+      its own defaults; custom values are ignored or rejected).
+    """
+    key = (api_key or os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip()
     if not key:
         raise RuntimeError("GEMINI_API_KEY is not set")
-    contents = [
-        {
-            "role": "user" if message["role"] == "user" else "model",
-            "parts": [{"text": message["content"]}],
-        }
-        for message in messages
-        if message["role"] != "system"
-    ]
-    payload = json.dumps(
-        {
-            "contents": contents,
-            "systemInstruction": {"parts": [{"text": messages[0]["content"]}]},
-            "generationConfig": {"temperature": 0.3, "maxOutputTokens": 1024},
-        }
-    ).encode("utf-8")
 
-    last_error = None
+    # Build clean contents: drop empty parts, ensure alternating roles.
+    contents: list[dict] = []
+    for message in messages:
+        if message["role"] == "system":
+            continue
+        text = (message.get("content") or "").strip()
+        if not text:
+            continue
+        role = "user" if message["role"] == "user" else "model"
+        # Gemini requires alternating turns; merge consecutive same-role turns.
+        if contents and contents[-1]["role"] == role:
+            contents[-1]["parts"][0]["text"] += "\n\n" + text
+        else:
+            contents.append({"role": role, "parts": [{"text": text}]})
+    if contents and contents[-1]["role"] == "model":
+        contents.pop()
+    if not contents:
+        raise RuntimeError("No valid conversation content for Gemini")
+
+    system_text = next(
+        (m["content"] for m in messages if m["role"] == "system"), ""
+    )
+    payload_obj: dict = {"contents": contents}
+    if system_text:
+        payload_obj["systemInstruction"] = {"parts": [{"text": system_text}]}
+    payload_obj["generationConfig"] = {"maxOutputTokens": 1024}
+    payload = json.dumps(payload_obj).encode("utf-8")
+
+    errors = []
     for model in dict.fromkeys(GEMINI_MODELS):
         url = (
             f"https://generativelanguage.googleapis.com/v1beta/models/{model}"
-            f":generateContent?key={key}"
+            ":generateContent"
         )
         try:
             request = urllib.request.Request(
-                url, data=payload, headers={"Content-Type": "application/json"}
+                url,
+                data=payload,
+                headers={
+                    "Content-Type": "application/json",
+                    "x-goog-api-key": key,
+                },
             )
             with urllib.request.urlopen(request, timeout=45) as response:
                 body = json.loads(response.read().decode("utf-8"))
             text = body["candidates"][0]["content"]["parts"][0]["text"]
             if text and text.strip():
                 return text.strip()
+            errors.append(f"{model}: empty response")
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")[:300]
+            errors.append(f"{model}: HTTP {exc.code} {detail}")
         except Exception as exc:
-            last_error = exc
-            continue
-    raise last_error or RuntimeError("All Gemini models failed")
+            errors.append(f"{model}: {exc}")
+    raise RuntimeError(" | ".join(errors))
 
 
 def _call_openai(messages: list[dict], api_key: str | None = None) -> str:
