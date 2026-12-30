@@ -14,7 +14,6 @@ from pathlib import Path
 
 import pandas as pd
 import streamlit as st
-from streamlit.components.v1 import html as st_html
 
 # --- Secrets -> environment (must happen before importing rag.config) -------
 for _key in (
@@ -44,29 +43,14 @@ EXAMPLES = [
     "List the important rules and who they apply to.",
 ]
 
-# --- Theme-agnostic professional styling ------------------------------------
-# Professional theme for both light and dark mode.
-# Uses CSS custom properties with JavaScript runtime detection, plus solid
-# fallback values so the UI never looks broken.
+# --- Professional, theme-safe styling ---------------------------------------
+# Only style our own custom header and callout cards. All native Streamlit
+# widgets (buttons, chat bubbles, inputs, dataframe, sidebar) keep their
+# built-in theme-aware colours so they are always visible in both modes.
 THEME_CSS = """
 <style>
-:root {
-    --dq-line:        rgba(15,23,42,0.12);
-    --dq-bubble:      #ffffff;
-    --dq-bubble-user: #eef2ff;
-    --dq-text:        #0f172a;
-    --dq-accent:      #4f46e5;
-}
-[data-theme="dark"],
-body.dark {
-    --dq-line:        rgba(255,255,255,0.16);
-    --dq-bubble:      rgba(255,255,255,0.05);
-    --dq-bubble-user: rgba(99,102,241,0.18);
-    --dq-text:        #f1f5f9;
-    --dq-accent:      #818cf8;
-}
-
-/* Header band - professional indigo/slate gradient, sticky at top. */
+/* Header band - self-contained dark gradient with explicit white text.
+   Sticky at the top so it stays visible while scrolling. */
 .dq-header {
     padding: 1.15rem 1.5rem 1rem;
     border-radius: 0 0 1rem 1rem;
@@ -81,55 +65,20 @@ body.dark {
 .dq-header h1 { margin: 0; font-size: 1.55rem; font-weight: 700; letter-spacing: -0.02em; color: #ffffff; }
 .dq-header p  { margin: 0.4rem 0 0; font-size: 0.86rem; color: #c7d2fe; }
 
-/* Chat bubbles - clean, readable in both themes. */
-div[data-testid="stChatMessage"] {
-    border-radius: 0.9rem;
-    padding: 0.7rem 1rem;
-    margin: 0.5rem 0;
-    border: 1px solid var(--dq-line);
-    background: var(--dq-bubble);
-    color: var(--dq-text);
-}
-div[data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-user"]) {
-    background: var(--dq-bubble-user);
-    border-color: var(--dq-accent);
-}
-
-/* Sidebar - use Streamlit's default theme background, add our callout card. */
-section[data-testid="stSidebar"] .dq-upload {
-    border: 1px dashed var(--dq-accent);
+/* Callout card: translucent neutral surface; inherits Streamlit's text color
+   so it is automatically readable in both light and dark mode. */
+.dq-upload {
+    border: 1px dashed rgba(99,102,241,0.7);
     border-radius: 0.8rem;
     padding: 0.75rem 0.85rem;
     margin: 0.4rem 0 0.8rem;
-    background: var(--dq-bubble-user);
-    color: var(--dq-text);
+    background: rgba(127,127,127,0.08);
     font-size: 0.86rem;
 }
-.dq-upload b { font-size: 0.92rem; color: var(--dq-text); }
+.dq-upload b { font-size: 0.92rem; }
 
-/* Buttons */
-.stButton > button {
-    border-radius: 0.55rem;
-    font-weight: 600;
-    border: 1px solid var(--dq-line);
-    background: var(--dq-bubble);
-    color: var(--dq-text);
-}
-.stButton > button[kind="primary"] {
-    background: var(--dq-accent);
-    color: #ffffff;
-    border: none;
-}
-
-/* Chat input area */
-.stChatInputContainer {
-    padding-top: 0.5rem;
-}
-
-/* Ensure the main app area doesn't have conflicting backgrounds */
-.stApp {
-    background: var(--dq-bubble);
-}
+/* Gentle rounding on buttons without touching their theme colours. */
+.stButton > button { border-radius: 0.55rem; font-weight: 600; }
 </style>
 """
 
@@ -140,60 +89,6 @@ HEADER_HTML = """
      get cited answers from across all of them.</p>
 </div>
 """
-
-
-def inject_theme_vars() -> None:
-    """Set theme-aware CSS variables from Streamlit's active theme at runtime."""
-    st_html(
-        """
-        <script>
-        (function () {
-            function getRoot(d) { return d.documentElement; }
-            function isDark(d) {
-                var root = getRoot(d);
-                if (root.getAttribute('data-theme') === 'dark') return true;
-                if (d.body && d.body.classList.contains('dark')) return true;
-                var app = d.querySelector('.stApp');
-                var bg = app ? window.parent.getComputedStyle(app).backgroundColor : '';
-                var m = bg.match(/\\d+/g);
-                if (m && m.length >= 3) {
-                    var lum = (parseInt(m[0]) + parseInt(m[1]) + parseInt(m[2])) / 3;
-                    return lum < 128;
-                }
-                return false;
-            }
-            function apply() {
-                var docs = [window.parent.document, document];
-                docs.forEach(function(d) {
-                    var root = getRoot(d);
-                    var dark = isDark(d);
-                    var line   = dark ? 'rgba(255,255,255,0.16)' : 'rgba(15,23,42,0.12)';
-                    var bubble = dark ? 'rgba(255,255,255,0.05)' : '#ffffff';
-                    var user   = dark ? 'rgba(99,102,241,0.18)'  : '#eef2ff';
-                    var text   = dark ? '#f1f5f9' : '#0f172a';
-                    var accent = dark ? '#818cf8' : '#4f46e5';
-                    root.style.setProperty('--dq-line', line);
-                    root.style.setProperty('--dq-bubble', bubble);
-                    root.style.setProperty('--dq-bubble-user', user);
-                    root.style.setProperty('--dq-text', text);
-                    root.style.setProperty('--dq-accent', accent);
-                });
-            }
-            apply();
-            setTimeout(apply, 50);
-            setTimeout(apply, 400);
-            setTimeout(apply, 1000);
-            if (window.parent.MutationObserver) {
-                new window.parent.MutationObserver(apply).observe(
-                    window.parent.document.documentElement,
-                    { attributes: true, attributeFilter: ['data-theme', 'class'] }
-                );
-            }
-        })();
-        </script>
-        """,
-        height=0,
-    )
 
 
 def clean_status(status: str) -> str:
@@ -250,7 +145,6 @@ def ingest_uploads(uploads) -> None:
 
 
 st.set_page_config(page_title="DocuQuery AI", page_icon="📄", layout="wide")
-inject_theme_vars()
 st.markdown(THEME_CSS, unsafe_allow_html=True)
 st.markdown(HEADER_HTML, unsafe_allow_html=True)
 
