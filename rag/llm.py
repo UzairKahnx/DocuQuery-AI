@@ -122,12 +122,16 @@ def build_messages(question: str, chunks: list[dict], history: list[dict] | None
     messages = [{"role": "system", "content": system_prompt}]
 
     # Include recent conversation history (last 4 exchanges) for context.
-    if history:
-        for entry in history[-8:]:
-            role = entry.get("role", "user")
-            content = entry.get("content", "")
-            if role and content:
-                messages.append({"role": role, "content": content})
+    # The current question is appended separately below, so exclude the last
+    # entry when it is the current user question (avoids duplicate prompt).
+    prior_history = history or []
+    if prior_history and prior_history[-1].get("role") == "user":
+        prior_history = prior_history[:-1]
+    for entry in prior_history[-8:]:
+        role = entry.get("role", "user")
+        content = entry.get("content", "")
+        if role and content:
+            messages.append({"role": role, "content": content})
 
     if about_mode:
         messages.append(
@@ -337,8 +341,12 @@ def answer(
     about_mode = not documents_loaded
     messages = build_messages(question, chunks, history, about_mode=about_mode)
 
-    # Determine provider order: user preference first, then default fallback.
-    if provider == "gemini":
+    # Determine provider order. When the user supplies their own key, only try
+    # the selected provider (a Groq key will not work with Gemini and vice
+    # versa). Without a user key, try both providers that have env secrets.
+    if api_key:
+        provider_order = ["gemini"] if provider == "gemini" else ["groq"]
+    elif provider == "gemini":
         provider_order = ["gemini", "groq"]
     else:
         provider_order = ["groq", "gemini"]
@@ -356,6 +364,14 @@ def answer(
 
     if about_mode:
         return _about_mode_response(question), "offline (about mode)"
+    if api_key:
+        # User provided a key but the LLM call failed: tell them clearly.
+        return (
+            "The LLM request could not be completed with the provided API key. "
+            "Please check that the key is valid for the selected provider and "
+            "has available quota, or clear the key to use offline mode.",
+            "offline (API error)",
+        )
     return (
         "I couldn't find information about that in the uploaded documents. "
         "Try rephrasing your question or asking about a different topic covered "
