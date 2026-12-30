@@ -151,23 +151,43 @@ def build_messages(question: str, chunks: list[dict], history: list[dict] | None
     return messages
 
 
+GROQ_MODELS = [GROQ_MODEL, "openai/gpt-oss-120b", "qwen/qwen3.8-27b"]
+GEMINI_MODELS = [
+    GEMINI_MODEL,
+    "gemini-flash-lite-latest",
+    "gemini-3.5-flash",
+    "gemini-flash-latest",
+]
+
+
 def _call_groq(messages: list[dict], api_key: str | None = None) -> str:
+    """Call Groq Chat Completions, trying current models in order."""
     from groq import Groq
 
     key = api_key or os.getenv("GROQ_API_KEY")
     if not key:
         raise RuntimeError("GROQ_API_KEY is not set")
     client = Groq(api_key=key)
-    response = client.chat.completions.create(
-        model=GROQ_MODEL,
-        messages=messages,
-        temperature=0.3,
-        max_tokens=900,
-    )
-    return response.choices[0].message.content.strip()
+    last_error = None
+    for model in dict.fromkeys(GROQ_MODELS):
+        try:
+            response = client.chat.completions.create(
+                model=model,
+                messages=messages,
+                temperature=0.3,
+                max_tokens=1024,
+            )
+            text = response.choices[0].message.content
+            if text and text.strip():
+                return text.strip()
+        except Exception as exc:
+            last_error = exc
+            continue
+    raise last_error or RuntimeError("All Groq models failed")
 
 
 def _call_gemini(messages: list[dict], api_key: str | None = None) -> str:
+    """Call Gemini generateContent REST API, trying current models in order."""
     key = api_key or os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
     if not key:
         raise RuntimeError("GEMINI_API_KEY is not set")
@@ -179,23 +199,33 @@ def _call_gemini(messages: list[dict], api_key: str | None = None) -> str:
         for message in messages
         if message["role"] != "system"
     ]
-    url = (
-        f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}"
-        f":generateContent?key={key}"
-    )
     payload = json.dumps(
         {
             "contents": contents,
             "systemInstruction": {"parts": [{"text": messages[0]["content"]}]},
-            "generationConfig": {"temperature": 0.3, "maxOutputTokens": 900},
+            "generationConfig": {"temperature": 0.3, "maxOutputTokens": 1024},
         }
     ).encode("utf-8")
-    request = urllib.request.Request(
-        url, data=payload, headers={"Content-Type": "application/json"}
-    )
-    with urllib.request.urlopen(request, timeout=60) as response:
-        body = json.loads(response.read().decode("utf-8"))
-    return body["candidates"][0]["content"]["parts"][0].text.strip()
+
+    last_error = None
+    for model in dict.fromkeys(GEMINI_MODELS):
+        url = (
+            f"https://generativelanguage.googleapis.com/v1beta/models/{model}"
+            f":generateContent?key={key}"
+        )
+        try:
+            request = urllib.request.Request(
+                url, data=payload, headers={"Content-Type": "application/json"}
+            )
+            with urllib.request.urlopen(request, timeout=45) as response:
+                body = json.loads(response.read().decode("utf-8"))
+            text = body["candidates"][0]["content"]["parts"][0]["text"]
+            if text and text.strip():
+                return text.strip()
+        except Exception as exc:
+            last_error = exc
+            continue
+    raise last_error or RuntimeError("All Gemini models failed")
 
 
 def _clean_sentence(text: str) -> str:
@@ -237,7 +267,14 @@ def _extractive_fallback(question: str, chunks: list[dict]) -> str:
     paragraphs: list[str] = []
     seen: set[str] = set()
     for chunk in chunks:
-        sentence = _clean_sentence(chunk["text"])
+        raw_text = _clean_text(chunk["text"])
+        # Skip short title / boilerplate chunks that add no informational value.
+        if len(raw_text) < 45:
+            continue
+        # A chunk may already include its own citation from loaders; strip it
+        # before adding a single clean citation at the end.
+        raw_text = re.sub(r"\[[^\]]+\.\w+,\s*[^\]]+\]\s*$", "", raw_text).strip()
+        sentence = _clean_sentence(raw_text)
         if not sentence:
             continue
         key = sentence.lower()[:100]
@@ -245,10 +282,21 @@ def _extractive_fallback(question: str, chunks: list[dict]) -> str:
             continue
         seen.add(key)
         citation = f"[{chunk.get('source', 'unknown')}, {chunk.get('location', 'unknown')}]"
-        paragraphs.append(f"{sentence} {citation}")
-        # Broad questions get up to 5 distinct paragraphs; specific ones get 3.
+        # Avoid double citations.
+        if citation not in sentence:
+            paragraphs.append(f"{sentence} {citation}")
+        else:
+            paragraphs.append(sentence)
         if len(paragraphs) >= (5 if is_broad else 3):
             break
+
+    if not paragraphs:
+        # If all chunks were short, use the first non-empty one.
+        for chunk in chunks[:1]:
+            sentence = _clean_sentence(chunk["text"])
+            cite = f"[{chunk.get('source', 'unknown')}, {chunk.get('location', 'unknown')}]"
+            if sentence:
+                paragraphs.append(f"{sentence} {cite}")
 
     if not paragraphs:
         return "I don't know - this is not covered in the documents."
@@ -341,6 +389,18 @@ def _about_mode_response(question: str) -> str:
     )
 
 
+def greeting_response(question: str) -> str:
+    """Friendly, concise reply to greetings and short conversational messages."""
+    q = question.strip().lower()
+    if any(w in q for w in ("thank",)):
+        return "You're welcome! Let me know if you'd like to explore anything else in your documents."
+    if q.startswith("what?"):
+        return "Could you elaborate on what you'd like to know? I can answer questions about your uploaded documents."
+    if any(w in q for w in ("hi", "hello", "hey")):
+        return "Hello! I'm DocuQuery AI. Ask me a question about your uploaded documents, or upload a file from the sidebar to get started."
+    return "I'm here to help. Ask a question about your documents, or upload a file to begin."
+
+
 def answer(
     question: str,
     chunks: list[dict],
@@ -390,13 +450,9 @@ def answer(
     # whether or not an API key was provided. An API key upgrades answer quality
     # but must never prevent the assistant from responding.
     if chunks:
-        fallback_text = _extractive_fallback(question, chunks)
-        if api_key:
-            fallback_text += (
-                "\n\n*(LLM API unavailable — answered from retrieved document "
-                "passages. Check your API key for generated answers.)*"
-            )
-        return fallback_text, "offline (API error)" if api_key else "offline extractive"
+        return _extractive_fallback(question, chunks), (
+            "offline (API error)" if api_key else "offline extractive"
+        )
     return (
         "I couldn't find information about that in the uploaded documents. "
         "Try rephrasing your question or asking about a different topic covered "

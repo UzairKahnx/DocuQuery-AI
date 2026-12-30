@@ -8,6 +8,18 @@ from pathlib import Path
 from . import llm, retrieval, safety, vectordb
 from .config import SAMPLE_DIR, UPLOAD_DIR
 
+# Conversational messages that should never trigger document retrieval.
+_SMALL_TALK = {
+    "hi", "hello", "hey", "yo", "thanks", "thank you", "ok", "okay",
+    "what?", "what", "hmm", "yes", "no", "bye", "goodbye", "hi!",
+    "hello!", "hey!", "thank you!", "thanks!", "ok!", "cool", "great",
+}
+
+
+def _is_small_talk(question: str) -> bool:
+    q = question.strip().lower().rstrip("!?., ")
+    return q in _SMALL_TALK
+
 def bootstrap_status() -> tuple[list[list[str]], str]:
     """Load the bundled sample documents on first launch, then show the KB."""
     messages = []
@@ -124,7 +136,13 @@ def respond(
         history.append({"role": "assistant", "content": answer})
         return history, [], "🚫 " + safety_status
 
-    # 2) Retrieve the top-k most similar chunks.
+    # 2) Small talk / greetings never trigger document retrieval.
+    if _is_small_talk(question):
+        reply = llm.greeting_response(question)
+        history.append({"role": "assistant", "content": reply})
+        return history, [], "Ready to help."
+
+    # Retrieve the top-k most similar chunks.
     hits = retrieval.retrieve(question)
     table = retrieved_table(hits)
 
@@ -148,15 +166,14 @@ def respond(
         return history, table, "🚫 " + safety_status
 
     history.append({"role": "assistant", "content": answer})
-    shown_mode = mode if mode.startswith("llm:") else "offline extractive (no API key set)"
+    shown_mode = (
+        mode if mode.startswith("llm:")
+        else ("offline extractive (API key failed)" if api_key else "offline extractive")
+    )
     if hits:
         status = (
-            f"✅ Answered from {len(hits)} retrieved chunk(s). Mode: <code>{shown_mode}</code>. "
-            f"Top similarity: {hits[0]['similarity']:.2f}."
+            f"✅ Answered from {len(hits)} passage(s) · {shown_mode}"
         )
     else:
-        status = (
-            f"ℹ️ {len(hits)} retrieved chunk(s). Mode: <code>{shown_mode}</code>. "
-            f"No document loaded — answering about DocuQuery AI itself."
-        )
+        status = "ℹ️ Answering about DocuQuery AI itself (no document loaded)."
     return history, table, status

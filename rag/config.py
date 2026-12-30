@@ -30,10 +30,12 @@ CHUNK_OVERLAP = int(os.getenv("CHUNK_OVERLAP", "120"))  # small overlap
 TOP_K = int(os.getenv("TOP_K", "8"))
 MIN_SIMILARITY = float(os.getenv("MIN_SIMILARITY", "0.25"))  # cosine similarity gate
 
-# LLM - key comes from Streamlit Secrets / local environment
+# LLM - key comes from Streamlit Secrets / the UI / local environment
+# Current 2026 model IDs (older llama-3.1-8b-instant and gemini-2.0-flash
+# are retired for free/developer API keys).
 LLM_PROVIDER = os.getenv("LLM_PROVIDER", "groq").lower()
-GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.1-8b-instant")
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
+GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
 SUPPORTED_EXTENSIONS = {".pdf", ".docx", ".txt", ".md", ".csv"}
 
