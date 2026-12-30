@@ -13,21 +13,27 @@ _SMALL_TALK = {
     "hi", "hello", "hey", "yo", "thanks", "thank you", "ok", "okay",
     "what?", "what", "hmm", "yes", "no", "bye", "goodbye", "hi!",
     "hello!", "hey!", "thank you!", "thanks!", "ok!", "cool", "great",
+    "what's up", "whats up", "sup", "how are you", "how r you",
+    "what are you doing", "what r you doing", "what are you up to",
+    "good morning", "good afternoon", "good evening", "nice", "awesome",
 }
 
 # Questions about the assistant itself are answered directly, never by
 # searching uploaded documents (which would produce "I don't know").
 _IDENTITY_PHRASES = (
-    "your name", "who are you", "what are you", "who created you",
+    "your name", "who are you", "who you are", "what are you", "who created you",
     "who built you", "who made you", "what is your name", "about yourself",
-    "tell me about you", "what can you do", "how do you work", "how do you help",
-    "why were you built", "what is docuquery", "your purpose",
+    "tell me about you", "what can you do", "what do you do",
+    "how do you work", "how do you help", "why were you built",
+    "what is docuquery", "your purpose", "who developed you",
 )
 
 
 def _is_small_talk(question: str) -> bool:
     q = question.strip().lower().rstrip("!?., ")
-    return q in _SMALL_TALK
+    return q in _SMALL_TALK or any(phrase in q for phrase in (
+        "what's up", "whats up", "what are you doing", "how are you",
+    ))
 
 
 def _is_identity_question(question: str) -> bool:
@@ -160,12 +166,12 @@ def respond(
         history.append({"role": "assistant", "content": reply})
         return history, [], "About DocuQuery AI."
 
-    # Retrieve the top-k most similar chunks.
-    hits = retrieval.retrieve(question)
-    table = retrieved_table(hits)
-
     # Know whether any documents are loaded at all (for about-mode routing).
     documents_loaded = vectordb.total_chunks() > 0
+
+    # Retrieve the top-k most similar chunks ONLY when documents are loaded.
+    hits = retrieval.retrieve(question) if documents_loaded else []
+    table = retrieved_table(hits)
 
     # 3) Generate a grounded, cited answer with the LLM.
     generated, mode = llm.answer(

@@ -60,14 +60,22 @@ class Collection:
         return {"documents": documents, "metadatas": metadatas, "distances": distances}
 
 
-_collection: Collection | None = None
+# Collections are isolated per session so one user's uploaded documents never
+# leak into another user's chat on a shared Streamlit server.
+_collections: dict[str, Collection] = {}
+_active_session: str = "default"
+
+
+def set_session(session_id: str) -> None:
+    """Bind the vector store to the current browser session."""
+    global _active_session
+    _active_session = str(session_id)
 
 
 def get_collection() -> Collection:
-    global _collection
-    if _collection is None:
-        _collection = Collection(COLLECTION_NAME)
-    return _collection
+    if _active_session not in _collections:
+        _collections[_active_session] = Collection(COLLECTION_NAME)
+    return _collections[_active_session]
 
 
 def total_chunks() -> int:
@@ -164,6 +172,5 @@ def ingest_file(path: str | Path, force: bool = False) -> dict:
 
 
 def clear_knowledge_base() -> None:
-    """Reset the in-memory collection (used by tests / UI)."""
-    global _collection
-    _collection = None
+    """Reset the current session's in-memory collection."""
+    _collections.pop(_active_session, None)

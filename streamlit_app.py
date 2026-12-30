@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import os
 import re
+import uuid
 from pathlib import Path
 
 import pandas as pd
@@ -230,52 +231,29 @@ SIDEBAR_BRAND_HTML = f"""
 
 
 def scroll_to_latest() -> None:
-    """Smoothly scroll the chat area to the newest message (ChatGPT-style).
-
-    Finds the fixed-height chat container by its scrollable overflow, and
-    animates its scrollTop to the bottom. Runs inside an iframe bridge so it
-    can access Streamlit's parent document.
-    """
+    """Smoothly scroll the page to the latest chat message after each answer."""
     count = len(st.session_state.messages)
     st_html(
         f"<!-- dq-scroll-{count} -->"
         """
         <script>
         (function () {
-            var doc = window.parent.document;
-
-            function findChatBox() {
-                var msgs = doc.querySelectorAll('[data-testid="stChatMessage"]');
-                if (!msgs.length) return null;
-                var node = msgs[msgs.length - 1];
-                while (node && node !== doc.body) {
-                    var st = window.parent.getComputedStyle(node);
-                    if (/auto|scroll/.test(st.overflowY) && node.clientHeight > 100) {
-                        return node;
-                    }
-                    node = node.parentElement;
-                }
-                return null;
-            }
-
-            function smoothScroll() {
+            function scrollDown() {
                 try {
-                    var box = findChatBox();
-                    if (box) {
-                        box.scrollTo({top: box.scrollHeight, behavior: 'smooth'});
-                    }
+                    var win = window.parent;
+                    var doc = win.document;
                     var msgs = doc.querySelectorAll('[data-testid="stChatMessage"]');
                     if (msgs.length) {
                         msgs[msgs.length - 1].scrollIntoView({
                             behavior: 'smooth', block: 'end'
                         });
                     }
+                    win.scrollTo({top: doc.body.scrollHeight, behavior: 'smooth'});
                 } catch (e) {}
             }
-
-            smoothScroll();
-            setTimeout(smoothScroll, 120);
-            setTimeout(smoothScroll, 400);
+            setTimeout(scrollDown, 60);
+            setTimeout(scrollDown, 250);
+            setTimeout(scrollDown, 600);
         })();
         </script>
         """,
@@ -381,6 +359,11 @@ st.set_page_config(page_title="DocuQuery AI", page_icon="📄", layout="wide")
 st.markdown(THEME_CSS, unsafe_allow_html=True)
 st.markdown(HEADER_HTML, unsafe_allow_html=True)
 
+# Bind an isolated in-memory vector store to this browser session.
+if "_session_id" not in st.session_state:
+    st.session_state._session_id = uuid.uuid4().hex
+vectordb.set_session(st.session_state._session_id)
+
 if "messages" not in st.session_state:
     st.session_state.messages = []
     st.session_state.retrieved = []
@@ -421,6 +404,14 @@ with st.sidebar:
     st.caption("Want the demo content back? Reload the bundled sample documents.")
     if st.button("Load demo documents", use_container_width=True):
         load_samples()
+        st.rerun()
+    if st.button("Clear all documents", use_container_width=True):
+        vectordb.clear_knowledge_base()
+        st.session_state.kb_table = []
+        st.session_state.kb_status = "Knowledge base cleared."
+        st.session_state.messages = []
+        st.session_state.retrieved = []
+        st.session_state.pop("chat_status", None)
         st.rerun()
 
     st.divider()
@@ -493,13 +484,11 @@ file_bar(st.session_state.kb_table)
 st.subheader("Conversation")
 st.caption("Try: " + " · ".join(f"`{q}`" for q in EXAMPLES[:2]))
 
-# Fixed-height scrollable chat area (ChatGPT-style) with native scrollbar.
-with st.container(height=540):
-    if not st.session_state.messages:
-        st.info("Ask a question below. Upload documents first, or ask me about DocuQuery AI itself.")
-    for message in st.session_state.messages:
-        with st.chat_message(message["role"]):
-            st.markdown(message["content"])
+if not st.session_state.messages:
+    st.info("Ask a question below. Upload documents first, or ask me about DocuQuery AI itself.")
+for message in st.session_state.messages:
+    with st.chat_message(message["role"]):
+        st.markdown(message["content"])
 
 question = st.chat_input("Ask a question about the loaded document…")
 if question:

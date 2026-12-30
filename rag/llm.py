@@ -463,6 +463,12 @@ def greeting_response(question: str) -> str:
     q = question.strip().lower()
     if any(w in q for w in ("thank",)):
         return "You're welcome! Let me know if you'd like to explore anything else in your documents."
+    if "what's up" in q or "whats up" in q or "sup" == q.strip("!? ."):
+        return "All good here! I'm ready to answer questions about your uploaded documents. What would you like to know?"
+    if "what are you doing" in q or "what r you doing" in q or "up to" in q:
+        return "I'm here waiting to help you explore your documents. Upload a file from the sidebar or ask me a question to get started."
+    if "how are you" in q or "how r you" in q:
+        return "I'm doing well, thanks! Ask me anything about your uploaded documents."
     if q.startswith("what?"):
         return "Could you elaborate on what you'd like to know? I can answer questions about your uploaded documents."
     if any(w in q for w in ("hi", "hello", "hey")):
