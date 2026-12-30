@@ -198,11 +198,24 @@ def _call_gemini(messages: list[dict], api_key: str | None = None) -> str:
     return body["candidates"][0]["content"]["parts"][0].text.strip()
 
 
-def _extractive_fallback(question: str, chunks: list[dict]) -> str:
-    """Offline demo mode: a clear, professional answer with brief discussion.
+def _clean_sentence(text: str) -> str:
+    """Return a clean, complete sentence from raw text."""
+    text = _clean_text(text)
+    text = _csv_to_prose(text)
+    if not text:
+        return ""
+    if not text.endswith((".", "!", "?")):
+        text += "."
+    return text[:1].upper() + text[1:]
 
-    Used only when no API key is configured. Synthesises the most relevant
-    chunk into clean prose with a single citation. No raw text dumps.
+
+def _extractive_fallback(question: str, chunks: list[dict]) -> str:
+    """Professional extractive answer from retrieved chunks.
+
+    Always produces a readable, cited answer from the document content when
+    chunks are available — with no API key, or when the API is unavailable.
+    Broad/summary questions get a structured multi-paragraph overview; specific
+    questions get a direct answer with supporting detail.
     """
     if not chunks:
         return (
@@ -210,36 +223,44 @@ def _extractive_fallback(question: str, chunks: list[dict]) -> str:
             "Try a question about the topics in the knowledge base."
         )
 
-    # Use the single best (first) chunk - already sorted by relevance.
-    best = chunks[0]
-    raw = _clean_text(best["text"])
-    raw = _csv_to_prose(raw)
+    q = question.lower()
+    is_broad = any(
+        phrase in q
+        for phrase in (
+            "summar", "main polic", "main point", "key point", "overview",
+            "describe", "outline", "highlights", "what are the", "list the",
+            "what does this", "contents",
+        )
+    )
 
-    citation = f"[{best.get('source', 'unknown')}, {best.get('location', 'unknown')}]"
+    # Build clean, deduplicated paragraphs from the retrieved chunks.
+    paragraphs: list[str] = []
+    seen: set[str] = set()
+    for chunk in chunks:
+        sentence = _clean_sentence(chunk["text"])
+        if not sentence:
+            continue
+        key = sentence.lower()[:100]
+        if key in seen:
+            continue
+        seen.add(key)
+        citation = f"[{chunk.get('source', 'unknown')}, {chunk.get('location', 'unknown')}]"
+        paragraphs.append(f"{sentence} {citation}")
+        # Broad questions get up to 5 distinct paragraphs; specific ones get 3.
+        if len(paragraphs) >= (5 if is_broad else 3):
+            break
 
-    # Build a complete sentence from the most relevant chunk.
-    if not raw:
-        return f"I don't know - this is not covered in the documents. {citation}"
+    if not paragraphs:
+        return "I don't know - this is not covered in the documents."
 
-    if not raw.endswith((".", "!", "?")):
-        raw += "."
+    if is_broad:
+        return "Here are the main points found in the uploaded documents:\n\n" + "\n\n".join(paragraphs)
 
-    answer = f"According to the documents, {raw[0].lower() + raw[1:]} {citation}"
-
-    # Add one clearly attributed detail from a second chunk if it adds value.
-    if len(chunks) > 1:
-        extra = _clean_text(chunks[1]["text"])
-        extra = _csv_to_prose(extra)
-        if extra and extra.lower() not in raw.lower():
-            if not extra.endswith((".", "!", "?")):
-                extra += "."
-            answer += (
-                f" Additionally, {extra[0].lower() + extra[1:]} "
-                f"[{chunks[1].get('source', 'unknown')}, "
-                f"{chunks[1].get('location', 'unknown')}]"
-            )
-
-    return answer
+    # Specific question: lead with the most relevant passage, then supporting detail.
+    lead = "According to the documents, " + paragraphs[0][0].lower() + paragraphs[0][1:]
+    if len(paragraphs) > 1:
+        return lead + "\n\n" + "\n\n".join(paragraphs[1:])
+    return lead
 
 
 def _about_mode_response(question: str) -> str:
@@ -365,14 +386,17 @@ def answer(
 
     if about_mode:
         return _about_mode_response(question), "offline (about mode)"
-    if api_key:
-        # User provided a key but the LLM call failed: tell them clearly.
-        return (
-            "The LLM request could not be completed with the provided API key. "
-            "Please check that the key is valid for the selected provider and "
-            "has available quota, or clear the key to use offline mode.",
-            "offline (API error)",
-        )
+    # Always fall back to a useful extractive answer from the retrieved chunks,
+    # whether or not an API key was provided. An API key upgrades answer quality
+    # but must never prevent the assistant from responding.
+    if chunks:
+        fallback_text = _extractive_fallback(question, chunks)
+        if api_key:
+            fallback_text += (
+                "\n\n*(LLM API unavailable — answered from retrieved document "
+                "passages. Check your API key for generated answers.)*"
+            )
+        return fallback_text, "offline (API error)" if api_key else "offline extractive"
     return (
         "I couldn't find information about that in the uploaded documents. "
         "Try rephrasing your question or asking about a different topic covered "
